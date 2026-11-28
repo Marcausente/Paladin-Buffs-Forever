@@ -23,6 +23,7 @@ local DEFAULTS = {
         showTimer = true,
         showNames = true,
         hideGreenInRaid = false,
+        fadeWhenAllGreen = true,
         onlyPaladin = false,
         showMinimap = true,
         hidden = false,

@@ -292,6 +292,7 @@ local function BuildUITab(panel)
         { key = "CFG_SHOW_TIMER",      field = "showTimer" },
         { key = "CFG_SHOW_NAMES",      field = "showNames" },
         { key = "CFG_HIDE_GREEN_RAID", field = "hideGreenInRaid" },
+        { key = "CFG_FADE_ALL_GREEN",  field = "fadeWhenAllGreen" },
         { key = "CFG_ONLY_PALADIN",    field = "onlyPaladin" },
         { key = "CFG_SHOW_MINIMAP",    field = "showMinimap", extra = function() if ns.BuffGrid then ns.BuffGrid:UpdateMinimapPosition() end end },
         { key = "CFG_TEST_MODE",       field = "testMode" },

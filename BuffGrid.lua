@@ -38,6 +38,8 @@ local currentAuraInfo = nil
 local pendingSecureRefresh = false
 local collapsed = false
 local pulseTimer = 0
+local allGreenState = false
+local currentAlpha = 1.0
 
 local STATE_COLORS = {
     NEEDS_BUFF = { bg = { 0.48, 0.08, 0.10, 0.92 }, border = { 0.96, 0.22, 0.24, 1.00 } },
@@ -491,13 +493,25 @@ local function BuildMainFrame()
         tiles[i] = CreateTile(i)
     end
 
-    -- Subtle pulse animation for missing Aura alert
+    -- Subtle pulse animation for missing Aura alert + smooth auto-fade when everything is green
     mainFrame:SetScript("OnUpdate", function(_, elapsed)
         pulseTimer = pulseTimer + elapsed
         if currentAuraInfo and (currentAuraInfo.state == "MISSING" or currentAuraInfo.state == "OTHER") then
             local pulse = 0.55 + 0.45 * math.abs(math.sin(pulseTimer * 4.0))
             auraButton:SetBackdropBorderColor(1.0, 0.20 * pulse, 0.20 * pulse, 1.0)
             auraButton:SetBackdropColor(0.55 + 0.25 * pulse, 0.08, 0.10, 0.96)
+        end
+
+        local fadeEnabled = PaladinBuffsForeverDB and PaladinBuffsForeverDB.settings and PaladinBuffsForeverDB.settings.fadeWhenAllGreen
+        local hovered = mainFrame:IsMouseOver()
+        local targetAlpha = (fadeEnabled and allGreenState and not hovered) and 0.25 or 1.0
+        if math.abs(currentAlpha - targetAlpha) > 0.01 then
+            local step = math.min(1, elapsed * 6.0)
+            currentAlpha = currentAlpha + (targetAlpha - currentAlpha) * step
+            mainFrame:SetAlpha(currentAlpha)
+        elseif currentAlpha ~= targetAlpha then
+            currentAlpha = targetAlpha
+            mainFrame:SetAlpha(currentAlpha)
         end
     end)
 end
@@ -743,8 +757,12 @@ function BuffGrid:Refresh()
         end
     end
 
-    -- Update counter text
+    -- Update counter text & overall all-green state for auto-fade
     counterText:SetText(string.format("%d/%d", greenCount, eligibleCount))
+    local auraOK = currentAuraInfo and currentAuraInfo.state == "OK"
+    local rosterOK = (eligibleCount == 0) or (greenCount >= eligibleCount)
+    allGreenState = auraOK and rosterOK and (nextAutoEntry == nil)
+
     if eligibleCount > 0 and greenCount >= eligibleCount then
         counterText:SetTextColor(0.25, 0.92, 0.48)
     elseif greenCount == 0 and eligibleCount > 0 then
