@@ -9,6 +9,15 @@ local Scanner = ns.Scanner
 
 local WHITE = Data.WHITE
 local MAX_TILES = 40
+local unpack = _G.unpack or table.unpack
+
+local function SetSafeFont(fs, size)
+    local fontPath = fs:GetFont()
+    if not fontPath then
+        fontPath = _G.STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
+    end
+    fs:SetFont(fontPath, size, "OUTLINE")
+end
 
 local mainFrame = nil
 local headerFrame = nil
@@ -164,14 +173,14 @@ local function CreateTile(index)
 
     local timerText = btn:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
     timerText:SetPoint("TOPLEFT", 3, -6)
-    timerText:SetFont(timerText:GetFont(), 9, "OUTLINE")
+    SetSafeFont(timerText, 9)
     timerText:SetTextColor(0.95, 0.95, 0.95)
     btn.timerText = timerText
 
     local nameText = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     nameText:SetPoint("BOTTOMLEFT", 2, 2)
     nameText:SetPoint("BOTTOMRIGHT", -2, 2)
-    nameText:SetFont(nameText:GetFont(), 9, "OUTLINE")
+    SetSafeFont(nameText, 9)
     nameText:SetJustifyH("CENTER")
     nameText:SetWordWrap(false)
     btn.nameText = nameText
@@ -180,7 +189,7 @@ local function CreateTile(index)
     btn.pips = {}
     for p = 1, 3 do
         local pip = btn:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
-        pip:SetFont(pip:GetFont(), 8, "OUTLINE")
+        SetSafeFont(pip, 8)
         pip:SetPoint("TOPRIGHT", -3 - ((3 - p) * 8), -6)
         btn.pips[p] = pip
     end
@@ -344,7 +353,7 @@ local function BuildMainFrame()
     local auraLabel = auraButton:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     auraLabel:SetPoint("LEFT", auraIcon, "RIGHT", 4, 0)
     auraLabel:SetPoint("RIGHT", -3, 0)
-    auraLabel:SetFont(auraLabel:GetFont(), 9, "OUTLINE")
+    SetSafeFont(auraLabel, 9)
     auraLabel:SetJustifyH("LEFT")
     auraLabel:SetWordWrap(false)
     auraButton.label = auraLabel
@@ -428,7 +437,7 @@ local function BuildMainFrame()
     autoButton:SetBackdropBorderColor(0.42, 0.68, 1.00, 0.85)
     local autoLabel = autoButton:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     autoLabel:SetPoint("CENTER")
-    autoLabel:SetFont(autoLabel:GetFont(), 9, "OUTLINE")
+    SetSafeFont(autoLabel, 9)
     autoLabel:SetText(ns.T("AUTO_BUFF"))
     autoButton.label = autoLabel
     autoButton:SetScript("PreClick", function(self, _, down)
@@ -526,11 +535,11 @@ function BuffGrid:ShouldShowMainFrame(entries)
     if db.settings.testMode then return true end
     if db.settings.onlyPaladin then
         local _, playerClass = UnitClass("player")
-        if playerClass ~= "PALADIN" then
+        if playerClass and playerClass ~= "PALADIN" then
             return false
         end
     end
-    if #entries == 0 then return false end
+    if #entries == 0 and not db.settings.showWhenSolo then return false end
     return true
 end
 

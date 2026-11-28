@@ -6,6 +6,11 @@ ns.Scanner = Scanner
 local API = ns.API
 local Data = ns.Data
 
+local wipe = _G.wipe or function(t)
+    for k in pairs(t) do t[k] = nil end
+    return t
+end
+
 -- Known spells cache (rebuilt on SPELLS_CHANGED / login)
 Scanner.knownNormal = {}   -- [buffKey] = { spellID, name, icon }
 Scanner.knownGreater = {}  -- [buffKey] = { spellID, name, icon }

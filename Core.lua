@@ -21,7 +21,7 @@ local DEFAULTS = {
         locked = false,
         showPips = true,
         showTimer = true,
-        onlyPaladin = true,
+        onlyPaladin = false,
         showMinimap = true,
         hidden = false,
         testMode = false,
@@ -65,6 +65,10 @@ local function RegisterSlashCommands()
         if cmd == "" or cmd == "toggle" then
             BuffGrid:ToggleVisibility()
             return
+        elseif cmd == "show" then
+            PaladinBuffsForeverDB.settings.hidden = false
+            BuffGrid:Refresh()
+            return
         elseif cmd == "config" or cmd == "cfg" or cmd == "options" then
             ConfigFrame:Toggle()
             return
@@ -97,13 +101,46 @@ local function RegisterSlashCommands()
     end
 end
 
+local initialized = false
+local tickerStarted = false
+
+local function EnsureInitialized()
+    if initialized then return end
+    if not PaladinBuffsForeverDB then
+        PaladinBuffsForeverDB = {}
+    end
+    ApplyDefaults(PaladinBuffsForeverDB, DEFAULTS)
+    if not PaladinBuffsForeverDB.v2Migrated then
+        PaladinBuffsForeverDB.v2Migrated = true
+        PaladinBuffsForeverDB.settings.onlyPaladin = false
+        PaladinBuffsForeverDB.settings.reprioritizeOnHigherDrop = true
+        PaladinBuffsForeverDB.settings.hidden = false
+    end
+    RegisterSlashCommands()
+    Scanner:ScanKnownSpells()
+    BuffGrid:Init()
+    initialized = true
+    print(ns.T("LOADED"))
+
+    if not tickerStarted then
+        tickerStarted = true
+        C_Timer.NewTicker(1.0, function()
+            if PaladinBuffsForeverDB and PaladinBuffsForeverDB.settings and not PaladinBuffsForeverDB.settings.hidden then
+                BuffGrid:Refresh()
+            end
+        end)
+    end
+end
+
 local refreshQueued = false
 local function QueueRefresh(delay)
     if refreshQueued then return end
     refreshQueued = true
     C_Timer.After(delay or 0.15, function()
         refreshQueued = false
-        BuffGrid:Refresh()
+        if initialized then
+            BuffGrid:Refresh()
+        end
     end)
 end
 
@@ -126,19 +163,15 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
         PaladinBuffsForeverDB = PaladinBuffsForeverDB or {}
         ApplyDefaults(PaladinBuffsForeverDB, DEFAULTS)
         RegisterSlashCommands()
+        if IsLoggedIn and IsLoggedIn() then
+            EnsureInitialized()
+        end
     elseif event == "PLAYER_LOGIN" then
-        Scanner:ScanKnownSpells()
-        BuffGrid:Init()
-        print(ns.T("LOADED"))
-        -- Periodic gentle refresh for countdown timers & out-of-range detection
-        C_Timer.NewTicker(1.0, function()
-            if PaladinBuffsForeverFrame and PaladinBuffsForeverFrame:IsShown() then
-                BuffGrid:Refresh()
-            end
-        end)
+        EnsureInitialized()
     elseif event == "PLAYER_ENTERING_WORLD" then
+        EnsureInitialized()
         Scanner:ScanKnownSpells()
-        QueueRefresh(0.3)
+        QueueRefresh(0.25)
     elseif event == "SPELLS_CHANGED" then
         Scanner:ScanKnownSpells()
         QueueRefresh(0.2)
