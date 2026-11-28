@@ -106,19 +106,28 @@ end
 local function CyclePreferredAura(delta)
     local db = PaladinBuffsForeverDB
     if not db or not db.settings then return end
-    local choices = { "ANY" }
-    for _, key in ipairs(Data.AURA_ORDER) do
-        if key ~= "ANY" and Scanner.knownAuras[key] then
-            choices[#choices + 1] = key
+    if (db.settings.auraMode or "AUTO") == "AUTO" then
+        db.settings.auraMode = "MANUAL"
+        db.settings.preferredAura = "ANY"
+    else
+        local choices = { "AUTO_SWITCH", "ANY" }
+        for _, key in ipairs(Data.AURA_ORDER) do
+            if key ~= "ANY" and Scanner.knownAuras[key] then
+                choices[#choices + 1] = key
+            end
+        end
+        local cur = db.settings.preferredAura or "ANY"
+        local idx = 2
+        for i, k in ipairs(choices) do
+            if k == cur then idx = i break end
+        end
+        local nextIdx = ((idx - 1 + delta) % #choices) + 1
+        if choices[nextIdx] == "AUTO_SWITCH" then
+            db.settings.auraMode = "AUTO"
+        else
+            db.settings.preferredAura = choices[nextIdx]
         end
     end
-    local cur = db.settings.preferredAura or "ANY"
-    local idx = 1
-    for i, k in ipairs(choices) do
-        if k == cur then idx = i break end
-    end
-    local nextIdx = ((idx - 1 + delta) % #choices) + 1
-    db.settings.preferredAura = choices[nextIdx]
     BuffGrid:Refresh()
     if ns.ConfigFrame and ns.ConfigFrame.RefreshValues then
         ns.ConfigFrame:RefreshValues()
@@ -392,17 +401,39 @@ local function BuildMainFrame()
         if not currentAuraInfo then return end
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:AddLine(ns.T("AURA_TOOLTIP_TITLE"), 0.96, 0.55, 0.73)
-        local prefKey = (PaladinBuffsForeverDB and PaladinBuffsForeverDB.settings and PaladinBuffsForeverDB.settings.preferredAura) or "ANY"
-        local prefLabel = prefKey == "ANY" and ns.T("AURA_ANY") or ns.T(Data.AURAS[prefKey].localeKey)
-        GameTooltip:AddLine(ns.T("CFG_PREF_AURA") .. ": " .. prefLabel, 1, 1, 1)
+        local modeText = (currentAuraInfo.mode == "MANUAL") and ns.T("AURA_MODE_MANUAL") or ns.T("AURA_MODE_AUTO")
+        GameTooltip:AddLine(ns.T("CFG_AURA_MODE") .. ": " .. modeText, 0.85, 0.88, 0.95)
+        local myName = currentAuraInfo.activeKey and Data.GetAuraDisplayName(currentAuraInfo.activeKey) or ns.T("NONE_ACTIVE")
+        GameTooltip:AddLine(ns.T("AURA_TOOLTIP_MINE", myName), 1, 1, 1)
+
+        if currentAuraInfo.otherAuras and next(currentAuraInfo.otherAuras) then
+            GameTooltip:AddLine(ns.T("AURA_TOOLTIP_GROUP"), 0.80, 0.84, 0.92)
+            for k, info in pairs(currentAuraInfo.otherAuras) do
+                GameTooltip:AddLine("  • " .. Data.GetAuraDisplayName(k) .. " (" .. (info.byName or "?") .. ")", 0.75, 0.85, 1.0)
+            end
+        end
+
+        if currentAuraInfo.mode ~= "MANUAL" and currentAuraInfo.priorities then
+            local pNames = {}
+            for _, k in ipairs(currentAuraInfo.priorities) do
+                if k and k ~= "NONE" then
+                    pNames[#pNames + 1] = Data.GetAuraDisplayName(k)
+                end
+            end
+            GameTooltip:AddLine(ns.T("PRIORITIES_LABEL") .. " " .. table.concat(pNames, " -> "), 0.72, 0.76, 0.85, true)
+        end
+
+        local targetName = currentAuraInfo.targetKey and Data.GetAuraDisplayName(currentAuraInfo.targetKey) or "?"
+        GameTooltip:AddLine(" ")
         if currentAuraInfo.state == "MISSING" then
-            GameTooltip:AddLine(ns.T("AURA_TOOLTIP_MISSING"), 1.0, 0.25, 0.25, true)
+            GameTooltip:AddLine(ns.T("AURA_TOOLTIP_MISSING", targetName), 1.0, 0.25, 0.25, true)
+        elseif currentAuraInfo.state == "SWAP" then
+            GameTooltip:AddLine(ns.T("AURA_TOOLTIP_SWAP", targetName), 1.0, 0.45, 0.20, true)
         elseif currentAuraInfo.state == "OTHER" then
             GameTooltip:AddLine(ns.T("AURA_TOOLTIP_OTHER"), 1.0, 0.65, 0.20, true)
         else
             GameTooltip:AddLine(ns.T("AURA_TOOLTIP_OK"), 0.25, 0.92, 0.45, true)
         end
-        GameTooltip:AddLine(" ")
         GameTooltip:AddLine(ns.T("AURA_TOOLTIP_CONTROLS"), 0.75, 0.80, 0.88)
         GameTooltip:Show()
     end)
@@ -500,7 +531,7 @@ local function BuildMainFrame()
     -- Subtle pulse animation for missing Aura alert + smooth auto-fade when everything is green
     mainFrame:SetScript("OnUpdate", function(_, elapsed)
         pulseTimer = pulseTimer + elapsed
-        if currentAuraInfo and (currentAuraInfo.state == "MISSING" or currentAuraInfo.state == "OTHER") then
+        if currentAuraInfo and (currentAuraInfo.state == "MISSING" or currentAuraInfo.state == "SWAP" or currentAuraInfo.state == "OTHER") then
             local pulse = 0.55 + 0.45 * math.abs(math.sin(pulseTimer * 4.0))
             auraButton:SetBackdropBorderColor(1.0, 0.20 * pulse, 0.20 * pulse, 1.0)
             auraButton:SetBackdropColor(0.55 + 0.25 * pulse, 0.08, 0.10, 0.96)
@@ -532,6 +563,11 @@ function BuffGrid:UpdateAuraDisplay()
         auraButton.label:SetTextColor(1.0, 0.85, 0.85)
         auraButton:SetBackdropColor(0.75, 0.10, 0.12, 0.96)
         auraButton:SetBackdropBorderColor(1.0, 0.25, 0.25, 1.0)
+    elseif info.state == "SWAP" then
+        auraButton.label:SetText(ns.T("AURA_SWAP"))
+        auraButton.label:SetTextColor(1.0, 0.88, 0.72)
+        auraButton:SetBackdropColor(0.75, 0.16, 0.10, 0.96)
+        auraButton:SetBackdropBorderColor(1.0, 0.38, 0.18, 1.0)
     elseif info.state == "OTHER" then
         auraButton.label:SetText(ns.T("AURA_OTHER"))
         auraButton.label:SetTextColor(1.0, 0.85, 0.55)

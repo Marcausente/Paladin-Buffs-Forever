@@ -225,6 +225,22 @@ function API.GetShapeshiftFormSafe()
     return 0
 end
 
+function API.GetActiveShapeshiftSpellID()
+    if not (_G.GetNumShapeshiftForms and _G.GetShapeshiftFormInfo) then return nil end
+    local okN, num = pcall(_G.GetNumShapeshiftForms)
+    num = okN and API.CleanNumber(num, 0) or 0
+    for i = 1, num do
+        local ok, _, isActive, _, spellID = pcall(_G.GetShapeshiftFormInfo, i)
+        if ok and API.CleanBool(isActive, false) then
+            local sid = API.CleanNumber(spellID, 0)
+            if sid and sid > 0 then
+                return sid
+            end
+        end
+    end
+    return nil
+end
+
 function API.GetAddonMetadata(name, field)
     if C_AddOns and C_AddOns.GetAddOnMetadata then
         local ok, val = pcall(C_AddOns.GetAddOnMetadata, name, field)

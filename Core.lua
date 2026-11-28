@@ -8,6 +8,7 @@ local ConfigFrame = ns.ConfigFrame
 local DEFAULTS = {
     settings = {
         language = "en",
+        auraMode = "AUTO",
         preferredAura = "ANY",
         warnOtherAura = true,
         autoGreaterInRaid = true,
@@ -31,6 +32,7 @@ local DEFAULTS = {
         testMode = false,
     },
     priorities = Data.CopyDefaultPriorities(),
+    auraPriorities = Data.CopyDefaultAuraPriorities(),
     minimapAngle = 215,
     position = nil,
 }

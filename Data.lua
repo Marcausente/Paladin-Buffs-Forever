@@ -186,6 +186,51 @@ Data.AURAS = {
     },
 }
 
+Data.DEFAULT_AURA_PRIORITIES = {
+    "DEVOTION",
+    "RETRIBUTION",
+    "SHADOW_RES",
+    "FROST_RES",
+    "FIRE_RES",
+}
+
+Data.AURA_PRIORITY_CHOICES = {
+    "DEVOTION",
+    "RETRIBUTION",
+    "CONCENTRATION",
+    "SHADOW_RES",
+    "FROST_RES",
+    "FIRE_RES",
+    "SANCTITY",
+    "CRUSADER",
+    "NONE",
+}
+
+Data.ELEMENTAL_AURAS = {
+    SHADOW_RES = true,
+    FROST_RES = true,
+    FIRE_RES = true,
+}
+
+function Data.CopyDefaultAuraPriorities()
+    local copy = {}
+    for i, auraKey in ipairs(Data.DEFAULT_AURA_PRIORITIES) do
+        copy[i] = auraKey
+    end
+    return copy
+end
+
+function Data.GetAuraDisplayName(auraKey)
+    if not auraKey or auraKey == "NONE" then
+        return ns.T("BUFF_NONE")
+    end
+    if auraKey == "ANY" then
+        return ns.T("AURA_ANY")
+    end
+    local meta = Data.AURAS[auraKey]
+    return meta and ns.T(meta.localeKey) or tostring(auraKey)
+end
+
 Data.SHORT_BLESSING_IDS = {
     1022,  -- Blessing of Protection
     1044,  -- Blessing of Freedom

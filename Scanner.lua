@@ -403,30 +403,30 @@ function Scanner:ScanUnitBlessings(unit)
     return active
 end
 
--- Check Paladin Aura status on player
--- Returns: { state = "OK"|"OTHER"|"MISSING", activeKey, selfCast, targetKey, castSpellName, castIcon }
+-- Check Paladin Aura status on player and group/raid paladins
+-- Returns: { state = "OK"|"SWAP"|"OTHER"|"MISSING", activeKey, selfCast, targetKey, otherAuras, priorities, mode, castSpellName, castIcon }
 function Scanner:ScanPlayerAura()
     local db = PaladinBuffsForeverDB
-    local prefKey = (db and db.settings and db.settings.preferredAura) or "ANY"
-    local warnOther = db and db.settings and db.settings.warnOtherAura
+    local settings = db and db.settings
+    local auraMode = (settings and settings.auraMode) or "AUTO"
+    local prefKey = (settings and settings.preferredAura) or "ANY"
+    local warnOther = settings and settings.warnOtherAura
+    local priorities = (db and db.auraPriorities) or Data.DEFAULT_AURA_PRIORITIES
 
-    -- Determine fallback spell to cast when missing
-    local function PickFallbackAura()
-        if prefKey ~= "ANY" and self.knownAuras[prefKey] then
-            return prefKey, self.knownAuras[prefKey]
+    local myName = API.UnitFullName("player") or ""
+    local sawRestricted = API.IsAurasRestricted("player")
+    local barAuraKey = nil
+    local barSpellID = API.GetActiveShapeshiftSpellID()
+    if barSpellID then
+        local bInfo = self.spellLookup[barSpellID]
+        if bInfo and bInfo.kind == "AURA" then
+            barAuraKey = bInfo.key
         end
-        for _, key in ipairs(Data.AURA_ORDER) do
-            if key ~= "ANY" and self.knownAuras[key] then
-                return key, self.knownAuras[key]
-            end
-        end
-        return nil, nil
     end
 
-    local targetKey, targetSpell = PickFallbackAura()
-    local sawRestricted = API.IsAurasRestricted("player")
-    local foundAnyKey, foundAnySelf = nil, false
-    local foundPref, foundPrefSelf = false, false
+    local myAuraKey = barAuraKey
+    local playerAuraSources = {} -- [auraKey] = { hasSelf = bool, hasOther = bool, otherName = string }
+    local otherAuras = {}        -- [auraKey] = { byName = string, onPlayerBuff = bool }
 
     for i = 1, 64 do
         local aura = API.GetHelpfulAuraByIndex("player", i)
@@ -440,87 +440,217 @@ function Scanner:ScanPlayerAura()
                 local isMine
                 if aura.sourceUnit ~= nil then
                     isMine = API.UnitIsPlayer(aura.sourceUnit, "player")
+                elseif barAuraKey then
+                    isMine = (barAuraKey == info.key)
                 else
                     local mem = auraMemory[info.key]
                     isMine = (mem == nil) or (mem.selfCast ~= false)
                 end
 
-                auraMemory[info.key] = { active = true, selfCast = isMine }
-
-                if not foundAnyKey or isMine then
-                    foundAnyKey = info.key
-                    foundAnySelf = isMine
+                local src = playerAuraSources[info.key] or { hasSelf = false, hasOther = false }
+                if isMine then
+                    src.hasSelf = true
+                    if not myAuraKey then myAuraKey = info.key end
+                else
+                    src.hasOther = true
+                    local oName = aura.sourceUnit and API.UnitFullName(aura.sourceUnit) or "?"
+                    src.otherName = oName
+                    otherAuras[info.key] = { byName = oName, onPlayerBuff = true }
                 end
-                if prefKey ~= "ANY" and info.key == prefKey then
-                    foundPref = true
-                    foundPrefSelf = isMine
+                playerAuraSources[info.key] = src
+            end
+        end
+    end
+
+    -- Scan other Paladins in our party / same raid subgroup to detect duplicate or active auras
+    local function ScanOtherPaladin(unit)
+        if not API.UnitExists(unit) or API.UnitIsPlayer(unit, "player") then return end
+        if API.UnitIsDeadOrGhost(unit) or not API.UnitIsConnected(unit) then return end
+        local _, classFile = UnitClass(unit)
+        if API.CleanString(classFile) ~= "PALADIN" then return end
+        local pName = API.UnitFullName(unit) or unit
+        for i = 1, 64 do
+            local aura = API.GetHelpfulAuraByIndex(unit, i)
+            if not aura then break end
+            if not aura.restricted then
+                local info = (aura.spellId and aura.spellId > 0 and self.spellLookup[aura.spellId])
+                    or (aura.name and self.spellLookup[aura.name])
+                if info and info.kind == "AURA" then
+                    local isOwnAura = aura.sourceUnit and API.UnitIsPlayer(aura.sourceUnit, unit)
+                    if isOwnAura and not otherAuras[info.key] then
+                        otherAuras[info.key] = { byName = pName, onPlayerBuff = false }
+                    end
                 end
             end
         end
     end
 
-    if not foundAnyKey and sawRestricted then
-        for key, mem in pairs(auraMemory) do
-            if mem.active then
-                foundAnyKey = key
-                foundAnySelf = mem.selfCast
-                if prefKey ~= "ANY" and key == prefKey then
-                    foundPref = true
-                    foundPrefSelf = mem.selfCast
-                end
+    if IsInRaid() then
+        local mySubgroup = 1
+        local total = GetNumGroupMembers()
+        for i = 1, total do
+            local u = "raid" .. i
+            if API.UnitIsPlayer(u, "player") then
+                mySubgroup = select(3, GetRaidRosterInfo(i)) or 1
                 break
             end
         end
-    elseif not sawRestricted then
-        for key in pairs(auraMemory) do
-            if key ~= foundAnyKey then
-                auraMemory[key] = nil
+        for i = 1, total do
+            local u = "raid" .. i
+            local sub = select(3, GetRaidRosterInfo(i)) or 1
+            if sub == mySubgroup then
+                ScanOtherPaladin(u)
             end
+        end
+    elseif IsInGroup() then
+        for i = 1, GetNumSubgroupMembers() do
+            ScanOtherPaladin("party" .. i)
         end
     end
 
-    -- Extra check via shapeshift form if player has no aura at all out of combat
-    local form = API.GetShapeshiftFormSafe()
-    if form == 0 and not sawRestricted and not foundAnyKey then
+    -- Update / fallback auraMemory for combat & secret aura windows
+    if myAuraKey then
         wipe(auraMemory)
-    end
-
-    local state, activeKey, selfCast
-    if prefKey == "ANY" then
-        if foundAnyKey then
-            activeKey = foundAnyKey
-            selfCast = foundAnySelf
-            if not selfCast and warnOther then
-                state = "OTHER"
-            else
-                state = "OK"
+        auraMemory[myAuraKey] = { active = true, selfCast = true }
+    elseif sawRestricted then
+        for key, mem in pairs(auraMemory) do
+            if mem.active and mem.selfCast then
+                myAuraKey = key
+                break
             end
-        else
-            state = "MISSING"
         end
     else
-        if foundPref then
-            activeKey = prefKey
-            selfCast = foundPrefSelf
-            if not selfCast and warnOther then
-                state = "OTHER"
-            else
-                state = "OK"
-            end
-        elseif not self.knownAuras[prefKey] and foundAnyKey then
-            -- If preferred aura isn't learned yet, don't false-alarm if another known aura is active
-            activeKey = foundAnyKey
-            selfCast = foundAnySelf
-            state = "OK"
-        else
-            state = "MISSING"
-            activeKey = foundAnyKey
-            selfCast = foundAnySelf
+        local form = API.GetShapeshiftFormSafe()
+        if form == 0 then
+            wipe(auraMemory)
         end
     end
 
+    -- Helper: does another paladin already cover `auraKey` cleanly (without causing ping-pong)?
+    local function IsCoveredByOther(auraKey)
+        local other = otherAuras[auraKey]
+        if not other then return false end
+        if myAuraKey ~= auraKey then return true end
+        -- If both have the same aura: yield if their aura is on our buff bar OR alphabetically first
+        if other.onPlayerBuff and not (playerAuraSources[auraKey] and playerAuraSources[auraKey].hasSelf) then
+            return true
+        end
+        if other.byName and myName ~= "" and other.byName ~= "?" and other.byName < myName then
+            return true
+        end
+        return false
+    end
+
+    local state, targetKey, activeKey, selfCast
+    activeKey = myAuraKey
+    selfCast = (myAuraKey ~= nil)
+
+    if auraMode == "MANUAL" then
+        local function PickManualFallback()
+            if prefKey ~= "ANY" and self.knownAuras[prefKey] then
+                return prefKey
+            end
+            for _, key in ipairs(Data.AURA_ORDER) do
+                if key ~= "ANY" and self.knownAuras[key] then
+                    return key
+                end
+            end
+            return nil
+        end
+
+        targetKey = PickManualFallback()
+        if prefKey == "ANY" then
+            if myAuraKey then
+                state = "OK"
+            elseif next(otherAuras) then
+                local firstOther = next(otherAuras)
+                activeKey = firstOther
+                selfCast = false
+                state = warnOther and "OTHER" or "OK"
+            else
+                state = "MISSING"
+            end
+        else
+            if myAuraKey == prefKey then
+                state = "OK"
+            elseif otherAuras[prefKey] and not myAuraKey then
+                activeKey = prefKey
+                selfCast = false
+                state = warnOther and "OTHER" or "OK"
+            elseif not self.knownAuras[prefKey] and myAuraKey then
+                state = "OK"
+            else
+                state = myAuraKey and "SWAP" or "MISSING"
+            end
+        end
+    else
+        -- AUTO PRIORITY MODE:
+        -- Walk priorities (default: Devotion -> Retribution -> Elementals)
+        -- If another paladin covers an aura ahead of ours (or duplicates ours), rotate to next!
+        -- In the elemental tier, if you already have one free elemental active, keep it (green);
+        -- otherwise pick any free elemental (or fallback elemental if all are taken).
+        local chosenKey = nil
+        local reachedElementalTier = false
+
+        for _, key in ipairs(priorities) do
+            if key and key ~= "NONE" and self.knownAuras[key] then
+                if Data.ELEMENTAL_AURAS[key] then
+                    reachedElementalTier = true
+                end
+                if not IsCoveredByOther(key) then
+                    if Data.ELEMENTAL_AURAS[key] and myAuraKey and Data.ELEMENTAL_AURAS[myAuraKey]
+                        and self.knownAuras[myAuraKey] and not IsCoveredByOther(myAuraKey) then
+                        chosenKey = myAuraKey
+                    else
+                        chosenKey = key
+                    end
+                    break
+                end
+            end
+        end
+
+        if not chosenKey then
+            -- All configured priorities are already covered by other paladins!
+            -- Prefer keeping player's active elemental (or any active aura), else pick any known elemental.
+            if myAuraKey and (Data.ELEMENTAL_AURAS[myAuraKey] or not reachedElementalTier) then
+                chosenKey = myAuraKey
+            else
+                for _, key in ipairs(priorities) do
+                    if key and key ~= "NONE" and self.knownAuras[key] and Data.ELEMENTAL_AURAS[key] then
+                        chosenKey = key
+                        break
+                    end
+                end
+                if not chosenKey then
+                    for _, key in ipairs(priorities) do
+                        if key and key ~= "NONE" and self.knownAuras[key] then
+                            chosenKey = key
+                            break
+                        end
+                    end
+                end
+            end
+        end
+
+        targetKey = chosenKey
+        if not targetKey then
+            state = myAuraKey and "OK" or "MISSING"
+        elseif myAuraKey == targetKey then
+            state = "OK"
+        elseif myAuraKey == nil then
+            state = "MISSING"
+        else
+            state = "SWAP"
+        end
+    end
+
+    local targetSpell = targetKey and self.knownAuras[targetKey] or nil
     local displayIcon
-    if targetSpell then
+    if (state == "MISSING" or state == "SWAP" or state == "OTHER") and targetSpell then
+        displayIcon = targetSpell.icon
+    elseif activeKey and self.knownAuras[activeKey] then
+        displayIcon = self.knownAuras[activeKey].icon
+    elseif targetSpell then
         displayIcon = targetSpell.icon
     elseif activeKey and Data.AURAS[activeKey] then
         displayIcon = Data.AURAS[activeKey].icon
@@ -529,10 +659,13 @@ function Scanner:ScanPlayerAura()
     end
 
     return {
+        mode = auraMode,
         state = state,
         activeKey = activeKey,
         selfCast = selfCast,
         targetKey = targetKey,
+        otherAuras = otherAuras,
+        priorities = priorities,
         castSpellName = targetSpell and targetSpell.name or nil,
         castIcon = displayIcon,
         hasAnyKnown = (targetSpell ~= nil),
