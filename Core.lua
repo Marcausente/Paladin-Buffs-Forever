@@ -7,7 +7,7 @@ local ConfigFrame = ns.ConfigFrame
 
 local DEFAULTS = {
     settings = {
-        language = "es",
+        language = "en",
         preferredAura = "ANY",
         warnOtherAura = true,
         preferGreaterOnLeft = false,
@@ -123,6 +123,10 @@ local function EnsureInitialized()
         PaladinBuffsForeverDB.settings.columns = 10
         PaladinBuffsForeverDB.settings.tileSize = 24
         PaladinBuffsForeverDB.settings.scale = 0.95
+    end
+    if not PaladinBuffsForeverDB.v4Migrated then
+        PaladinBuffsForeverDB.v4Migrated = true
+        PaladinBuffsForeverDB.settings.language = "en"
     end
     RegisterSlashCommands()
     Scanner:ScanKnownSpells()

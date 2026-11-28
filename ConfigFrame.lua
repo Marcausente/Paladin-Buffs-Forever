@@ -474,10 +474,19 @@ local function BuildConfigFrame()
     end)
     closeBtn:SetPoint("RIGHT", -8, 0)
 
+    local quickLangBtn = MakeButton(header, 76, 22, "", function()
+        local cur = ns.GetLanguage()
+        PaladinBuffsForeverDB.settings.language = (cur == "es") and "en" or "es"
+        ConfigFrame:RefreshValues()
+        if ns.BuffGrid then ns.BuffGrid:Refresh() end
+    end)
+    quickLangBtn:SetPoint("RIGHT", closeBtn, "LEFT", -6, 0)
+
     BuildTabbedUI(frame, -44)
 
     refreshCallbacks[#refreshCallbacks + 1] = function()
         frame.titleText:SetText(ns.T("CFG_TITLE"))
+        quickLangBtn.label:SetText(ns.GetLanguage() == "es" and "ES -> EN" or "EN -> ES")
     end
 
     frame:Hide()
@@ -494,6 +503,14 @@ function ConfigFrame:RegisterBlizzardOptions()
     headerTitle:SetPoint("TOPLEFT", 16, -12)
     headerTitle:SetTextColor(0.96, 0.55, 0.73)
 
+    local blizzLangBtn = MakeButton(blizzPanel, 90, 22, "", function()
+        local cur = ns.GetLanguage()
+        PaladinBuffsForeverDB.settings.language = (cur == "es") and "en" or "es"
+        ConfigFrame:RefreshValues()
+        if ns.BuffGrid then ns.BuffGrid:Refresh() end
+    end)
+    blizzLangBtn:SetPoint("TOPRIGHT", -16, -10)
+
     local bodyWrap = CreateFrame("Frame", nil, blizzPanel, "BackdropTemplate")
     bodyWrap:SetPoint("TOPLEFT", 4, -38)
     bodyWrap:SetPoint("BOTTOMRIGHT", -4, 4)
@@ -503,6 +520,7 @@ function ConfigFrame:RegisterBlizzardOptions()
 
     refreshCallbacks[#refreshCallbacks + 1] = function()
         headerTitle:SetText(ns.T("ADDON_TITLE"))
+        blizzLangBtn.label:SetText(ns.GetLanguage() == "es" and "Idioma: ES" or "Lang: EN")
     end
     self:RefreshValues()
 

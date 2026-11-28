@@ -235,12 +235,12 @@ function ns.GetLanguage()
     if lang == "en" or lang == "es" then
         return lang
     end
-    return "es"
+    return "en"
 end
 
 function ns.T(key, ...)
     local lang = ns.GetLanguage()
-    local tbl = L[lang] or L.es
+    local tbl = L[lang] or L.en
     local str = tbl[key] or L.en[key] or key
     if select("#", ...) > 0 then
         return string.format(str, ...)

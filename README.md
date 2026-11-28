@@ -1,16 +1,16 @@
 # Paladin Buffs Forever
 
-Addon para **WoW Forever** (`Interface: 16001`) con una interfaz moderna inspirada en Decursive para gestionar y lanzar bendiciones y auras de Paladín en solitario, grupo y banda.
+A modern, compact Decursive-style Paladin Blessing & Aura manager built for **WoW Forever** (`Interface: 16001`). Designed to stay clean and non-invasive across solo play, 5-player dungeons, 40-player raids, and battlegrounds.
 
-## Características
+## Features
 
-- **Interfaz moderna estilo Decursive**: cuadrícula compacta de casillas clicables con código de colores por estado:
-  - **Rojo**: el jugador necesita el bufo correspondiente según la prioridad de su clase.
-  - **Ámbar**: tu bendición está próxima a expirar (umbral configurable).
-  - **Verde**: ya tiene puesta tu bendición (clic normal protegido para no sobrescribir; `Shift + Clic izquierdo` fuerza el relanzado) o ya tiene todos los bufos configurados activos.
-  - **Gris**: jugador muerto, desconectado o fuera de rango.
-- **Rotación automática de prioridades**: si otro paladín ya aplicó la prioridad 1 de la clase, rota automáticamente a la siguiente prioridad libre (y así sucesivamente). Si ya tiene todas las prioridades activas, siempre se muestra en verde.
-- **Prioridades por defecto configurables y guardadas (`PaladinBuffsForeverDB`)**:
+- **Compact Decursive-style Micro-Unit Grid**: Clickable secure unit tiles (`SecureActionButtonTemplate`) color-coded by status:
+  - **Red**: Unit needs a blessing according to its class priority list.
+  - **Amber**: Your active blessing is below the refresh threshold.
+  - **Green**: Unit already has **your** blessing in the right rotation slot (normal left-click is protected so you don't accidentally overwrite it; `Shift+Left-Click` forces a recast) **or** already has **all** priority buffs active.
+  - **Gray**: Dead, offline, or out of range.
+- **Automatic Rotation Across Paladins**: If another Paladin already applied a class's #1 priority buff, the addon automatically rotates to the next priority buff for you.
+- **Configurable Per-Class Priorities** (saved in `PaladinBuffsForeverDB`), with defaults:
   - **Warlock**: Kings → Wisdom → Might
   - **Mage**: Wisdom → Kings → Might
   - **Priest**: Wisdom → Kings → Might
@@ -20,14 +20,22 @@ Addon para **WoW Forever** (`Interface: 16001`) con una interfaz moderna inspira
   - **Druid**: Kings → Might → Wisdom
   - **Shaman**: Kings → Wisdom → Might
   - **Hunter**: Kings → Might → Wisdom
-- **Alerta de Aura en rojo**: botón dedicado en la cabecera que se ilumina en rojo pulsante cuando no tienes aura activa (o es de otro paladín si está activada la opción). Clic izquierdo activa tu aura; clic derecho o rueda del ratón cambia el aura preferida.
-- **Compatible con WoW Forever**: protección contra valores secretos (`issecretvalue`) en combate e instancias y memoria de lanzamientos propios.
+- **Red Aura Alert**: Dedicated header button that pulses **red** when your Paladin Aura is missing (or owned by another Paladin, configurable). Left-click activates your aura; right-click or mouse wheel cycles your preferred aura.
+- **Bilingual UI (English / Español)**: English by default, switchable anytime in Settings (`Esc -> Options -> AddOns -> Paladin Buffs Forever` or `/pbf config`) or via `/pbf lang en` / `/pbf lang es`.
+- **WoW Forever Combat & Secret-Aura Safe**: Protected against `issecretvalue` restrictions in combat and instances, with cast memory tracking.
 
-## Comandos
+## Slash Commands
 
-- `/pbf` — Mostrar u ocultar el panel.
-- `/pbf config` — Abrir la ventana de configuración.
-- `/pbf test` — Activar/desactivar el modo de prueba de banda.
-- `/pbf lock` — Bloquear o desbloquear la posición del panel.
-- `/pbf reset` — Centrar la posición del panel.
-- `/pbf lang es` / `/pbf lang en` — Cambiar idioma entre Español e Inglés.
+- `/pbf` — Show or hide the HUD panel
+- `/pbf show` — Force-show the HUD panel
+- `/pbf config` — Open the configuration window
+- `/pbf test` — Toggle simulated raid test mode
+- `/pbf lock` — Lock or unlock panel position
+- `/pbf reset` — Center panel position
+- `/pbf lang en` / `/pbf lang es` — Switch language between English and Spanish
+
+---
+
+## Español
+
+Addon compacto estilo Decursive para gestionar bendiciones y auras de Paladín en **WoW Forever** (`Interface: 16001`), configurable desde **Esc → Opciones → AddOns → Paladin Buffs Forever** o `/pbf config`, con cambio de idioma instantáneo entre **English** y **Español** (`/pbf lang es`).
