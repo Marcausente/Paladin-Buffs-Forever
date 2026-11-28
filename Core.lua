@@ -133,6 +133,22 @@ local function EnsureInitialized()
         PaladinBuffsForeverDB.v4Migrated = true
         PaladinBuffsForeverDB.settings.language = "en"
     end
+    if not PaladinBuffsForeverDB.v5Migrated then
+        PaladinBuffsForeverDB.v5Migrated = true
+        local ap = PaladinBuffsForeverDB.auraPriorities
+        if type(ap) == "table" and not ap[6] then
+            local hasConc = false
+            for i = 1, 5 do
+                if ap[i] == "CONCENTRATION" then
+                    hasConc = true
+                    break
+                end
+            end
+            if not hasConc then
+                ap[6] = "CONCENTRATION"
+            end
+        end
+    end
     RegisterSlashCommands()
     Scanner:ScanKnownSpells()
     BuffGrid:Init()
@@ -196,9 +212,11 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
     elseif event == "PLAYER_ENTERING_WORLD" then
         EnsureInitialized()
         Scanner:ScanKnownSpells()
+        ConfigFrame:RefreshValues()
         QueueRefresh(0.25)
     elseif event == "SPELLS_CHANGED" or event == "PLAYER_SPECIALIZATION_CHANGED" then
         Scanner:ScanKnownSpells()
+        ConfigFrame:RefreshValues()
         QueueRefresh(0.2)
     elseif event == "GROUP_ROSTER_UPDATE" or event == "UNIT_CONNECTION" or event == "UPDATE_SHAPESHIFT_FORM" or event == "BAG_UPDATE_DELAYED" or event == "PLAYER_ROLES_ASSIGNED" then
         QueueRefresh(0.15)

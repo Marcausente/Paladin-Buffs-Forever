@@ -361,9 +361,9 @@ local function BuildAuraTab(panel)
 
     -- Auto Priority Container
     local autoWrap = CreateFrame("Frame", nil, panel)
-    autoWrap:SetPoint("TOPLEFT", 14, -40)
-    autoWrap:SetPoint("TOPRIGHT", -14, -40)
-    autoWrap:SetHeight(168)
+    autoWrap:SetPoint("TOPLEFT", 14, -38)
+    autoWrap:SetPoint("TOPRIGHT", -14, -38)
+    autoWrap:SetHeight(172)
 
     local prioDesc = autoWrap:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     prioDesc:SetPoint("TOPLEFT", 2, 0)
@@ -372,18 +372,18 @@ local function BuildAuraTab(panel)
     prioDesc:SetWordWrap(true)
 
     local auraRows = {}
-    for slot = 1, 5 do
+    for slot = 1, 6 do
         local row = CreateFrame("Frame", nil, autoWrap, "BackdropTemplate")
-        row:SetPoint("TOPLEFT", 2, -26 - (slot - 1) * 28)
-        row:SetPoint("TOPRIGHT", -2, -26 - (slot - 1) * 28)
-        row:SetHeight(24)
+        row:SetPoint("TOPLEFT", 2, -24 - (slot - 1) * 24)
+        row:SetPoint("TOPRIGHT", -2, -24 - (slot - 1) * 24)
+        row:SetHeight(21)
         StylePanel(row, 0.12, 0.11, 0.10, 0.90, 0.48, 0.42, 0.32, 0.78, 8, 2)
 
         local slotNum = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         slotNum:SetPoint("LEFT", 8, 0)
         slotNum:SetText(slot .. ".")
 
-        local pill = MakeButton(row, 280, 20, "", function()
+        local pill = MakeButton(row, 280, 19, "", function()
             local list = PaladinBuffsForeverDB.auraPriorities
             list[slot] = CycleValue(Data.AURA_PRIORITY_CHOICES, list[slot] or "NONE")
             ConfigFrame:RefreshValues()
@@ -392,7 +392,7 @@ local function BuildAuraTab(panel)
         pill:SetPoint("LEFT", 28, 0)
 
         local pIcon = pill:CreateTexture(nil, "ARTWORK")
-        pIcon:SetSize(14, 14)
+        pIcon:SetSize(13, 13)
         pIcon:SetPoint("LEFT", 5, 0)
         pIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         pill.icon = pIcon
@@ -402,7 +402,7 @@ local function BuildAuraTab(panel)
         pill.label:SetPoint("RIGHT", -4, 0)
         pill.label:SetJustifyH("LEFT")
 
-        local upBtn = MakeButton(row, 26, 20, "^", function()
+        local upBtn = MakeButton(row, 26, 19, "^", function()
             if slot > 1 then
                 local list = PaladinBuffsForeverDB.auraPriorities
                 list[slot], list[slot - 1] = list[slot - 1], list[slot]
@@ -412,8 +412,8 @@ local function BuildAuraTab(panel)
         end)
         upBtn:SetPoint("LEFT", pill, "RIGHT", 6, 0)
 
-        local downBtn = MakeButton(row, 26, 20, "v", function()
-            if slot < 5 then
+        local downBtn = MakeButton(row, 26, 19, "v", function()
+            if slot < 6 then
                 local list = PaladinBuffsForeverDB.auraPriorities
                 list[slot], list[slot + 1] = list[slot + 1], list[slot]
                 ConfigFrame:RefreshValues()
@@ -425,61 +425,69 @@ local function BuildAuraTab(panel)
         auraRows[slot] = { pill = pill, upBtn = upBtn, downBtn = downBtn }
     end
 
-    -- Manual Fixed Aura Container
+    -- Manual Fixed Aura Container (dynamically creates buttons so custom Forever auras always appear)
     local manualWrap = CreateFrame("Frame", nil, panel)
-    manualWrap:SetPoint("TOPLEFT", 14, -40)
-    manualWrap:SetPoint("TOPRIGHT", -14, -40)
-    manualWrap:SetHeight(168)
+    manualWrap:SetPoint("TOPLEFT", 14, -38)
+    manualWrap:SetPoint("TOPRIGHT", -14, -38)
+    manualWrap:SetHeight(172)
 
     local auraPills = {}
-    for idx, auraKey in ipairs(Data.AURA_ORDER) do
-        local btn = MakeButton(manualWrap, 250, 26, "", function()
-            PaladinBuffsForeverDB.settings.preferredAura = auraKey
-            ConfigFrame:RefreshValues()
-            if ns.BuffGrid then ns.BuffGrid:Refresh() end
-        end)
+    local function EnsureAuraPill(idx, auraKey)
+        local btn = auraPills[auraKey]
+        if not btn then
+            btn = MakeButton(manualWrap, 250, 23, "", function()
+                PaladinBuffsForeverDB.settings.preferredAura = auraKey
+                ConfigFrame:RefreshValues()
+                if ns.BuffGrid then ns.BuffGrid:Refresh() end
+            end)
+            local icon = btn:CreateTexture(nil, "ARTWORK")
+            icon:SetSize(16, 16)
+            icon:SetPoint("LEFT", 6, 0)
+            icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            btn.icon = icon
+
+            btn.label:ClearAllPoints()
+            btn.label:SetPoint("LEFT", icon, "RIGHT", 8, 0)
+            btn.label:SetPoint("RIGHT", -6, 0)
+            btn.label:SetJustifyH("LEFT")
+
+            auraPills[auraKey] = btn
+        end
         local col = (idx - 1) % 2
         local row = math.floor((idx - 1) / 2)
-        btn:SetPoint("TOPLEFT", 2 + col * 260, -4 - row * 31)
-
-        local icon = btn:CreateTexture(nil, "ARTWORK")
-        icon:SetSize(18, 18)
-        icon:SetPoint("LEFT", 6, 0)
-        icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        btn:ClearAllPoints()
+        btn:SetPoint("TOPLEFT", 2 + col * 260, -2 - row * 26)
         local meta = Data.AURAS[auraKey]
-        icon:SetTexture(meta and meta.icon or "Interface\\Icons\\Spell_Holy_AuraOfLight")
-        btn.icon = icon
+        btn.icon:SetTexture(meta and meta.icon or "Interface\\Icons\\Spell_Holy_AuraOfLight")
+        return btn
+    end
 
-        btn.label:ClearAllPoints()
-        btn.label:SetPoint("LEFT", icon, "RIGHT", 8, 0)
-        btn.label:SetPoint("RIGHT", -6, 0)
-        btn.label:SetJustifyH("LEFT")
-
-        auraPills[auraKey] = btn
+    for idx, auraKey in ipairs(Data.AURA_ORDER) do
+        EnsureAuraPill(idx, auraKey)
     end
 
     local cbWarnOther = MakeCheckBox(panel, "CFG_AURA_WARN_OTHER",
         function() return PaladinBuffsForeverDB.settings.warnOtherAura end,
         function(v) PaladinBuffsForeverDB.settings.warnOtherAura = v end)
-    cbWarnOther:SetPoint("TOPLEFT", 16, -216)
+    cbWarnOther:SetPoint("TOPLEFT", 16, -218)
 
     local cbAutoGreaterRaid = MakeCheckBox(panel, "CFG_AUTO_GREATER_RAID",
         function() return PaladinBuffsForeverDB.settings.autoGreaterInRaid end,
         function(v) PaladinBuffsForeverDB.settings.autoGreaterInRaid = v end)
-    cbAutoGreaterRaid:SetPoint("TOPLEFT", 16, -244)
+    cbAutoGreaterRaid:SetPoint("TOPLEFT", 16, -246)
 
     local cbGreater = MakeCheckBox(panel, "CFG_LEFT_PREFER_GREATER",
         function() return PaladinBuffsForeverDB.settings.preferGreaterOnLeft end,
         function(v) PaladinBuffsForeverDB.settings.preferGreaterOnLeft = v end)
-    cbGreater:SetPoint("TOPLEFT", 16, -272)
+    cbGreater:SetPoint("TOPLEFT", 16, -274)
 
     local cbReprio = MakeCheckBox(panel, "CFG_REPRIORITIZE_DROP",
         function() return PaladinBuffsForeverDB.settings.reprioritizeOnHigherDrop end,
         function(v) PaladinBuffsForeverDB.settings.reprioritizeOnHigherDrop = v end)
-    cbReprio:SetPoint("TOPLEFT", 16, -300)
+    cbReprio:SetPoint("TOPLEFT", 16, -302)
 
     local rfLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    rfLabel:SetPoint("TOPLEFT", 16, -326)
+    rfLabel:SetPoint("TOPLEFT", 16, -328)
 
     local rfModeBtn = MakePanelButton(panel, 225, 22, "", function()
         local order = { "AUTO", "ALWAYS", "OFF" }
@@ -490,7 +498,7 @@ local function BuildAuraTab(panel)
     rfModeBtn:SetPoint("LEFT", rfLabel, "RIGHT", 10, 0)
 
     local langLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    langLabel:SetPoint("TOPLEFT", 16, -358)
+    langLabel:SetPoint("TOPLEFT", 16, -360)
 
     local langBtn = MakePanelButton(panel, 160, 22, "", function()
         local cur = ns.GetLanguage()
@@ -511,7 +519,7 @@ local function BuildAuraTab(panel)
         prioDesc:SetText(ns.T("CFG_AURA_PRIO_DESC"))
 
         local auraList = PaladinBuffsForeverDB.auraPriorities or Data.DEFAULT_AURA_PRIORITIES
-        for slot = 1, 5 do
+        for slot = 1, 6 do
             local key = auraList[slot] or "NONE"
             local r = auraRows[slot]
             r.pill.label:SetText(Data.GetAuraDisplayName(key))
@@ -527,19 +535,17 @@ local function BuildAuraTab(panel)
         end
 
         local selected = PaladinBuffsForeverDB.settings.preferredAura or "ANY"
-        for _, auraKey in ipairs(Data.AURA_ORDER) do
-            local b = auraPills[auraKey]
-            if b then
-                b.label:SetText(Data.GetAuraDisplayName(auraKey))
-                if auraKey == selected then
-                    b:SetBackdropColor(0.10, 0.30, 0.16, 1.0)
-                    b:SetBackdropBorderColor(0.30, 0.85, 0.42, 1.0)
-                    b.label:SetTextColor(0.60, 1.0, 0.72)
-                else
-                    b:SetBackdropColor(0.16, 0.13, 0.10, 0.94)
-                    b:SetBackdropBorderColor(0.58, 0.50, 0.36, 0.90)
-                    b.label:SetTextColor(0.92, 0.90, 0.84)
-                end
+        for idx, auraKey in ipairs(Data.AURA_ORDER) do
+            local b = EnsureAuraPill(idx, auraKey)
+            b.label:SetText(Data.GetAuraDisplayName(auraKey))
+            if auraKey == selected then
+                b:SetBackdropColor(0.10, 0.30, 0.16, 1.0)
+                b:SetBackdropBorderColor(0.30, 0.85, 0.42, 1.0)
+                b.label:SetTextColor(0.60, 1.0, 0.72)
+            else
+                b:SetBackdropColor(0.16, 0.13, 0.10, 0.94)
+                b:SetBackdropBorderColor(0.58, 0.50, 0.36, 0.90)
+                b.label:SetTextColor(0.92, 0.90, 0.84)
             end
         end
         local rfMode = PaladinBuffsForeverDB.settings.rfMode or "AUTO"
