@@ -193,6 +193,9 @@ eventFrame:RegisterEvent("UNIT_CONNECTION")
 eventFrame:RegisterEvent("UNIT_SPELLCAST_SENT")
 eventFrame:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
 eventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+eventFrame:RegisterEvent("PLAYER_DEAD")
+eventFrame:RegisterEvent("PLAYER_ALIVE")
+eventFrame:RegisterEvent("PLAYER_UNGHOST")
 eventFrame:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
 eventFrame:RegisterEvent("BAG_UPDATE_DELAYED")
 eventFrame:RegisterEvent("PLAYER_ROLES_ASSIGNED")
@@ -237,6 +240,14 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
         if arg1 == "player" then
             QueueRefresh(0.2)
         end
+    elseif event == "PLAYER_DEAD" then
+        Scanner:OnPlayerDied()
+        QueueRefresh(0.1)
+    elseif event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
+        if ns.API.UnitIsDeadOrGhost("player") then
+            Scanner:OnPlayerDied()
+        end
+        QueueRefresh(0.15)
     elseif event == "PLAYER_REGEN_ENABLED" then
         BuffGrid:OnCombatEnd()
         QueueRefresh(0.1)

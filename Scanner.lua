@@ -502,6 +502,16 @@ function Scanner:ScanUnitBlessings(unit)
     return active
 end
 
+-- Wipe cached self state on death so stale aura/RF/buff memory never persists across death/res
+function Scanner:OnPlayerDied()
+    wipe(auraMemory)
+    rfMemory = nil
+    local pKey = UnitMemoryKey("player")
+    if pKey then
+        buffMemory[pKey] = nil
+    end
+end
+
 -- Check Paladin Aura status on player and group/raid paladins
 -- Returns: { state = "OK"|"SWAP"|"OTHER"|"MISSING", activeKey, selfCast, targetKey, otherAuras, priorities, mode, castSpellName, castIcon }
 function Scanner:ScanPlayerAura()
@@ -513,14 +523,19 @@ function Scanner:ScanPlayerAura()
     local priorities = (db and db.auraPriorities) or Data.DEFAULT_AURA_PRIORITIES
 
     local myName = API.UnitFullName("player") or ""
+    local playerDead = API.UnitIsDeadOrGhost("player")
     local sawRestricted = API.IsAurasRestricted("player", true)
     local barAuraKey = nil
-    local barSpellID = API.GetActiveShapeshiftSpellID()
-    if barSpellID then
-        local bInfo = self.spellLookup[barSpellID]
-        if bInfo and bInfo.kind == "AURA" then
-            barAuraKey = bInfo.key
+    if not playerDead then
+        local barSpellID = API.GetActiveShapeshiftSpellID()
+        if barSpellID then
+            local bInfo = self.spellLookup[barSpellID]
+            if bInfo and bInfo.kind == "AURA" then
+                barAuraKey = bInfo.key
+            end
         end
+    else
+        wipe(auraMemory)
     end
 
     local myAuraKey = barAuraKey
@@ -547,10 +562,10 @@ function Scanner:ScanPlayerAura()
                 end
 
                 local src = playerAuraSources[info.key] or { hasSelf = false, hasOther = false }
-                if isMine then
+                if isMine and not playerDead then
                     src.hasSelf = true
                     if not myAuraKey then myAuraKey = info.key end
-                else
+                elseif not isMine then
                     src.hasOther = true
                     local oName = aura.sourceUnit and API.UnitFullName(aura.sourceUnit) or "?"
                     src.otherName = oName
@@ -608,7 +623,10 @@ function Scanner:ScanPlayerAura()
     end
 
     -- Update / fallback auraMemory for combat & secret aura windows
-    if myAuraKey then
+    if playerDead then
+        wipe(auraMemory)
+        myAuraKey = nil
+    elseif myAuraKey then
         wipe(auraMemory)
         auraMemory[myAuraKey] = { active = true, selfCast = true }
     elseif sawRestricted then
@@ -825,6 +843,7 @@ function Scanner:ScanPlayerRF()
     local threshold = ((settings and settings.refreshMinutes) or 5) * 60
 
     local now = GetTime()
+    local playerDead = API.UnitIsDeadOrGhost("player")
     local sawRestricted = API.IsAurasRestricted("player", true)
     local hasRF, rfRemaining = false, nil
     local hasSealOfFury = false
@@ -837,7 +856,7 @@ function Scanner:ScanPlayerRF()
         else
             local info = (aura.spellId and aura.spellId > 0 and self.spellLookup[aura.spellId])
                 or (aura.name and self.spellLookup[aura.name])
-            if info and info.kind == "RF" then
+            if info and info.kind == "RF" and not playerDead then
                 hasRF = true
                 if aura.expirationTime and aura.expirationTime > 0 then
                     rfRemaining = math.max(0, aura.expirationTime - now)
@@ -845,13 +864,17 @@ function Scanner:ScanPlayerRF()
                 else
                     rfMemory = { exp = now + RF_DURATION, dur = RF_DURATION }
                 end
-            elseif info and info.kind == "SEAL" then
+            elseif info and info.kind == "SEAL" and not playerDead then
                 hasSealOfFury = true
             end
         end
     end
 
-    if not hasRF and sawRestricted and rfMemory and rfMemory.exp > now then
+    if playerDead then
+        rfMemory = nil
+        hasRF = false
+        rfRemaining = nil
+    elseif not hasRF and sawRestricted and rfMemory and rfMemory.exp > now then
         hasRF = true
         rfRemaining = rfMemory.exp - now
     elseif not hasRF and not sawRestricted then
