@@ -253,50 +253,70 @@ function Scanner:OnSpellCastSucceeded(unit, spellID)
         return
     end
 
-    if (info.kind == "BUFF" or info.kind == "SHORT") and pendingCast and (GetTime() - pendingCast.at) <= 8 then
-        local targetKeys = { pendingCast.unitKey }
-        local targetClass = pendingCast.targetClass
+    if (info.kind == "BUFF" or info.kind == "SHORT") then
+        local targetKey = pendingCast and (GetTime() - pendingCast.at) <= 8 and pendingCast.unitKey or nil
+        local targetClass = pendingCast and (GetTime() - pendingCast.at) <= 8 and pendingCast.targetClass or nil
         pendingCast = nil
 
-        -- Greater Blessings apply to every group/raid member of the target's class
-        if info.kind == "BUFF" and info.isGreater and targetClass then
-            local seen = { [targetKeys[1]] = true }
-            local function CollectIfClass(u)
-                if API.UnitExists(u) and not API.UnitIsDeadOrGhost(u) and API.UnitIsConnected(u) then
-                    local _, cFile = UnitClass(u)
-                    if API.CleanString(cFile) == targetClass then
-                        local k = UnitMemoryKey(u)
-                        if not seen[k] then
-                            seen[k] = true
-                            targetKeys[#targetKeys + 1] = k
-                        end
-                    end
-                end
+        -- Fallback target detection for Greater Blessings cast outside addon buttons (macros/bars)
+        if not targetKey and info.kind == "BUFF" and info.isGreater then
+            local fallbackUnit = nil
+            if API.UnitExists("target") and UnitIsFriend("player", "target") then
+                fallbackUnit = "target"
+            elseif API.UnitExists("mouseover") and UnitIsFriend("player", "mouseover") then
+                fallbackUnit = "mouseover"
+            elseif API.UnitExists("player") then
+                fallbackUnit = "player"
             end
-            if IsInRaid() then
-                for i = 1, GetNumGroupMembers() do CollectIfClass("raid" .. i) end
-            elseif IsInGroup() then
-                CollectIfClass("player")
-                for i = 1, GetNumSubgroupMembers() do CollectIfClass("party" .. i) end
+            if fallbackUnit then
+                targetKey = UnitMemoryKey(fallbackUnit)
+                targetClass = API.CleanString(select(2, UnitClass(fallbackUnit)))
             end
         end
 
-        local now = GetTime()
-        for _, uKey in ipairs(targetKeys) do
-            buffMemory[uKey] = buffMemory[uKey] or {}
-            -- A paladin can only maintain ONE blessing per target at a time
-            for k, mem in pairs(buffMemory[uKey]) do
-                if mem.byPlayer then
-                    buffMemory[uKey][k] = nil
+        if targetKey then
+            local targetKeys = { targetKey }
+
+            -- Greater Blessings apply to every visible alive group/raid member of the target's class
+            if info.kind == "BUFF" and info.isGreater and targetClass then
+                local seen = { [targetKey] = true }
+                local function CollectIfClass(u)
+                    if API.UnitExists(u) and not API.UnitIsDeadOrGhost(u) and API.UnitIsConnected(u) and API.UnitIsVisible(u) then
+                        local _, cFile = UnitClass(u)
+                        if API.CleanString(cFile) == targetClass then
+                            local k = UnitMemoryKey(u)
+                            if not seen[k] then
+                                seen[k] = true
+                                targetKeys[#targetKeys + 1] = k
+                            end
+                        end
+                    end
+                end
+                if IsInRaid() then
+                    for i = 1, GetNumGroupMembers() do CollectIfClass("raid" .. i) end
+                elseif IsInGroup() then
+                    CollectIfClass("player")
+                    for i = 1, GetNumSubgroupMembers() do CollectIfClass("party" .. i) end
                 end
             end
-            if info.kind == "BUFF" then
-                buffMemory[uKey][info.key] = {
-                    exp = now + BLESSING_DURATION,
-                    dur = BLESSING_DURATION,
-                    byPlayer = true,
-                    isGreater = info.isGreater,
-                }
+
+            local now = GetTime()
+            for _, uKey in ipairs(targetKeys) do
+                buffMemory[uKey] = buffMemory[uKey] or {}
+                -- A paladin can only maintain ONE blessing per target at a time
+                for k, mem in pairs(buffMemory[uKey]) do
+                    if mem.byPlayer then
+                        buffMemory[uKey][k] = nil
+                    end
+                end
+                if info.kind == "BUFF" then
+                    buffMemory[uKey][info.key] = {
+                        exp = now + BLESSING_DURATION,
+                        dur = BLESSING_DURATION,
+                        byPlayer = true,
+                        isGreater = info.isGreater,
+                    }
+                end
             end
         end
     end
@@ -353,8 +373,12 @@ function Scanner:ScanUnitBlessings(unit)
                 or (aura.name and self.spellLookup[aura.name])
             if info and info.kind == "BUFF" then
                 local byPlayer = false
-                if aura.sourceUnit then
+                if aura.isFromPlayer == true then
+                    byPlayer = true
+                elseif aura.sourceUnit then
                     byPlayer = API.UnitIsPlayer(aura.sourceUnit, "player")
+                elseif aura.isFromPlayer == false then
+                    byPlayer = false
                 else
                     local mem = buffMemory[uKey] and buffMemory[uKey][info.key]
                     if mem and mem.byPlayer and mem.exp > now then
@@ -812,7 +836,7 @@ function Scanner:ScanPlayerRF()
 end
 
 -- Evaluate a single unit against configured class priorities
-function Scanner:EvaluateUnit(unit, classFile, name, shortName, subgroup, isDead, isOffline, preScannedBuffs, isSimulated)
+function Scanner:EvaluateUnit(unit, classFile, name, shortName, subgroup, isDead, isOffline, preScannedBuffs, isSimulated, classCtx)
     local db = PaladinBuffsForeverDB
     local threshold = ((db and db.settings and db.settings.refreshMinutes) or 5) * 60
     local reprioritizeOnDrop = db and db.settings and db.settings.reprioritizeOnHigherDrop
@@ -883,10 +907,19 @@ function Scanner:EvaluateUnit(unit, classFile, name, shortName, subgroup, isDead
         if buffKey and buffKey ~= "NONE" then
             local bData = activeBuffs[buffKey]
             if not bData then
-                allPresent = false
-                if not chosenBuff and CanCastOrSim(buffKey) then
-                    chosenBuff = buffKey
-                    chosenState = "NEEDS_BUFF"
+                -- If another paladin already maintains this higher priority across the class
+                -- and WE maintain a Greater Blessing on this class, don't overwrite our Greater
+                -- Blessing for a single straggler: rotate them to our class's Greater Blessing.
+                local classCoveredByOther = classCtx and classCtx.myGreaterBuff and (classCtx.myGreaterBuff ~= buffKey)
+                    and classCtx.otherActive and classCtx.otherActive[buffKey]
+                if not classCoveredByOther then
+                    allPresent = false
+                    if not chosenBuff and CanCastOrSim(buffKey) then
+                        chosenBuff = buffKey
+                        chosenState = "NEEDS_BUFF"
+                    end
+                else
+                    allPresent = false
                 end
             elseif bData.byPlayer then
                 if bData.remaining and bData.remaining < threshold then
@@ -1008,7 +1041,10 @@ function Scanner:ScanRoster()
         results = self:BuildTestRoster()
     else
         results = {}
-        local function AddUnit(unit, subgroup)
+        local rawUnits = {}
+        local classContexts = {}
+
+        local function CollectUnit(unit, subgroup)
             if not API.UnitExists(unit) then return end
             local _, classFile = UnitClass(unit)
             classFile = API.CleanString(classFile) or "WARRIOR"
@@ -1016,7 +1052,33 @@ function Scanner:ScanRoster()
             local shortName = API.UnitShortName(unit)
             local isDead = API.UnitIsDeadOrGhost(unit)
             local isOffline = not API.UnitIsConnected(unit)
-            results[#results + 1] = self:EvaluateUnit(unit, classFile, fullName, shortName, subgroup, isDead, isOffline)
+            local scanned = (not isDead and not isOffline) and self:ScanUnitBlessings(unit) or {}
+
+            rawUnits[#rawUnits + 1] = {
+                unit = unit,
+                classFile = classFile,
+                fullName = fullName,
+                shortName = shortName,
+                subgroup = subgroup,
+                isDead = isDead,
+                isOffline = isOffline,
+                scanned = scanned,
+            }
+
+            if not isDead and not isOffline then
+                local ctx = classContexts[classFile]
+                if not ctx then
+                    ctx = { myGreaterBuff = nil, otherActive = {} }
+                    classContexts[classFile] = ctx
+                end
+                for bKey, bData in pairs(scanned) do
+                    if bData.byPlayer and bData.isGreater then
+                        ctx.myGreaterBuff = bKey
+                    elseif not bData.byPlayer then
+                        ctx.otherActive[bKey] = true
+                    end
+                end
+            end
         end
 
         if IsInRaid() then
@@ -1024,16 +1086,23 @@ function Scanner:ScanRoster()
             for i = 1, total do
                 local unit = "raid" .. i
                 local _, _, subgroup = GetRaidRosterInfo(i)
-                AddUnit(unit, subgroup or 1)
+                CollectUnit(unit, subgroup or 1)
             end
         elseif IsInGroup() then
-            AddUnit("player", 1)
+            CollectUnit("player", 1)
             local count = GetNumSubgroupMembers()
             for i = 1, count do
-                AddUnit("party" .. i, 1)
+                CollectUnit("party" .. i, 1)
             end
         elseif db and db.settings and db.settings.showWhenSolo then
-            AddUnit("player", 1)
+            CollectUnit("player", 1)
+        end
+
+        for _, u in ipairs(rawUnits) do
+            results[#results + 1] = self:EvaluateUnit(
+                u.unit, u.classFile, u.fullName, u.shortName, u.subgroup,
+                u.isDead, u.isOffline, u.scanned, false, classContexts[u.classFile]
+            )
         end
     end
 

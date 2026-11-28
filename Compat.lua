@@ -187,12 +187,17 @@ function API.GetHelpfulAuraByIndex(unit, index)
         if issecret(data.name) then
             return { restricted = true }
         end
+        local isMine = nil
+        if data.isFromPlayerOrPlayerPet ~= nil and not issecret(data.isFromPlayerOrPlayerPet) then
+            isMine = data.isFromPlayerOrPlayerPet and true or false
+        end
         return {
             name = API.CleanString(data.name),
             icon = API.CleanNumber(data.icon),
             duration = API.CleanNumber(data.duration, 0),
             expirationTime = API.CleanNumber(data.expirationTime, 0),
             sourceUnit = API.CleanString(data.sourceUnit),
+            isFromPlayer = isMine,
             spellId = API.CleanNumber(data.spellId, 0),
             restricted = false,
         }
