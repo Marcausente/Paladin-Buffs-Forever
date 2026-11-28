@@ -6,7 +6,7 @@
 ## Author: Marc Fernández
 ## Version: 1.0.0
 ## SavedVariables: PaladinBuffsForeverDB
-## IconTexture: Interface\Icons\Spell_Holy_GreaterBlessingofKings
+## IconTexture: Interface\AddOns\PaladinBuffsForever\Media\Logo
 ## DefaultState: enabled
 ## AddonCompartmentFunc: PaladinBuffsForever_Compartment
 

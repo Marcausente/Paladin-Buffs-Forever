@@ -1038,7 +1038,7 @@ function BuffGrid:InitMinimapButton()
     btn:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
 
     local icon = btn:CreateTexture(nil, "ARTWORK")
-    icon:SetTexture("Interface\\Icons\\Spell_Holy_GreaterBlessingofKings")
+    icon:SetTexture("Interface\\AddOns\\PaladinBuffsForever\\Media\\Logo")
     icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     icon:SetSize(20, 20)
     icon:SetPoint("CENTER")
