@@ -1,0 +1,164 @@
+local addonName, ns = ...
+
+local Data = ns.Data
+local Scanner = ns.Scanner
+local BuffGrid = ns.BuffGrid
+local ConfigFrame = ns.ConfigFrame
+
+local DEFAULTS = {
+    settings = {
+        language = "es",
+        preferredAura = "ANY",
+        warnOtherAura = true,
+        preferGreaterOnLeft = false,
+        reprioritizeOnHigherDrop = false,
+        refreshMinutes = 5,
+        columns = 5,
+        tileSize = 46,
+        scale = 1.0,
+        sortMode = "NEEDS_FIRST",
+        showWhenSolo = true,
+        locked = false,
+        showPips = true,
+        showTimer = true,
+        onlyPaladin = true,
+        showMinimap = true,
+        hidden = false,
+        testMode = false,
+    },
+    priorities = Data.CopyDefaultPriorities(),
+    minimapAngle = 215,
+    position = nil,
+}
+
+local function ApplyDefaults(target, defaults)
+    for k, v in pairs(defaults) do
+        if type(v) == "table" then
+            if type(target[k]) ~= "table" then
+                target[k] = {}
+            end
+            ApplyDefaults(target[k], v)
+        elseif target[k] == nil then
+            target[k] = v
+        end
+    end
+end
+
+function PaladinBuffsForever_Compartment(_, button)
+    if button == "RightButton" then
+        ConfigFrame:Toggle()
+    else
+        BuffGrid:ToggleVisibility()
+    end
+end
+
+local function RegisterSlashCommands()
+    SLASH_PALADINBUFFSFOREVER1 = "/pbf"
+    SLASH_PALADINBUFFSFOREVER2 = "/paladinbuffs"
+
+    SlashCmdList["PALADINBUFFSFOREVER"] = function(msg)
+        msg = (msg or ""):gsub("^%s+", ""):gsub("%s+$", "")
+        local cmd, arg = msg:match("^(%S+)%s*(.-)$")
+        cmd = cmd and cmd:lower() or ""
+        arg = arg and arg:lower() or ""
+
+        if cmd == "" or cmd == "toggle" then
+            BuffGrid:ToggleVisibility()
+            return
+        elseif cmd == "config" or cmd == "cfg" or cmd == "options" then
+            ConfigFrame:Toggle()
+            return
+        elseif cmd == "test" then
+            PaladinBuffsForeverDB.settings.testMode = not PaladinBuffsForeverDB.settings.testMode
+            BuffGrid:Refresh()
+            ConfigFrame:RefreshValues()
+            return
+        elseif cmd == "lock" then
+            PaladinBuffsForeverDB.settings.locked = not PaladinBuffsForeverDB.settings.locked
+            BuffGrid:Refresh()
+            ConfigFrame:RefreshValues()
+            return
+        elseif cmd == "reset" then
+            BuffGrid:ResetPosition()
+            return
+        elseif cmd == "lang" and (arg == "es" or arg == "en") then
+            PaladinBuffsForeverDB.settings.language = arg
+            BuffGrid:Refresh()
+            ConfigFrame:RefreshValues()
+            return
+        end
+
+        print("|cffF48CBAPaladin Buffs Forever:|r")
+        print("  " .. ns.T("HELP_1"))
+        print("  " .. ns.T("HELP_2"))
+        print("  " .. ns.T("HELP_3"))
+        print("  " .. ns.T("HELP_4"))
+        print("  " .. ns.T("HELP_5"))
+    end
+end
+
+local refreshQueued = false
+local function QueueRefresh(delay)
+    if refreshQueued then return end
+    refreshQueued = true
+    C_Timer.After(delay or 0.15, function()
+        refreshQueued = false
+        BuffGrid:Refresh()
+    end)
+end
+
+local eventFrame = CreateFrame("Frame")
+eventFrame:RegisterEvent("ADDON_LOADED")
+eventFrame:RegisterEvent("PLAYER_LOGIN")
+eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
+eventFrame:RegisterEvent("SPELLS_CHANGED")
+eventFrame:RegisterEvent("GROUP_ROSTER_UPDATE")
+eventFrame:RegisterEvent("UNIT_AURA")
+eventFrame:RegisterEvent("UNIT_FLAGS")
+eventFrame:RegisterEvent("UNIT_CONNECTION")
+eventFrame:RegisterEvent("UNIT_SPELLCAST_SENT")
+eventFrame:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
+eventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+eventFrame:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
+
+eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
+    if event == "ADDON_LOADED" and arg1 == addonName then
+        PaladinBuffsForeverDB = PaladinBuffsForeverDB or {}
+        ApplyDefaults(PaladinBuffsForeverDB, DEFAULTS)
+        RegisterSlashCommands()
+    elseif event == "PLAYER_LOGIN" then
+        Scanner:ScanKnownSpells()
+        BuffGrid:Init()
+        print(ns.T("LOADED"))
+        -- Periodic gentle refresh for countdown timers & out-of-range detection
+        C_Timer.NewTicker(1.0, function()
+            if PaladinBuffsForeverFrame and PaladinBuffsForeverFrame:IsShown() then
+                BuffGrid:Refresh()
+            end
+        end)
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        Scanner:ScanKnownSpells()
+        QueueRefresh(0.3)
+    elseif event == "SPELLS_CHANGED" then
+        Scanner:ScanKnownSpells()
+        QueueRefresh(0.2)
+    elseif event == "GROUP_ROSTER_UPDATE" or event == "UNIT_CONNECTION" or event == "UPDATE_SHAPESHIFT_FORM" then
+        QueueRefresh(0.15)
+    elseif event == "UNIT_AURA" or event == "UNIT_FLAGS" then
+        if type(arg1) == "string" and (arg1 == "player" or arg1:match("^party") or arg1:match("^raid")) then
+            QueueRefresh(0.15)
+        end
+    elseif event == "UNIT_SPELLCAST_SENT" then
+        -- arg1=unit, arg2=target, arg3=castGUID, arg4=spellID
+        Scanner:OnSpellCastSent(arg1, arg2, arg4)
+    elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+        -- arg1=unit, arg2=castGUID, arg3=spellID
+        Scanner:OnSpellCastSucceeded(arg1, arg3)
+        if arg1 == "player" then
+            QueueRefresh(0.2)
+        end
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        BuffGrid:OnCombatEnd()
+        QueueRefresh(0.1)
+    end
+end)

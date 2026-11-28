@@ -1,0 +1,19 @@
+## Interface: 16001
+## Title: |cffF48CBAPaladin Buffs Forever|r
+## Notes: Modern Decursive-style Paladin buff & aura tracker with configurable per-class priorities and automatic rotation for WoW Forever.
+## Notes-esES: Rastreador moderno estilo Decursive de bendiciones y auras de paladín con prioridades configurables por clase y rotación automática para WoW Forever.
+## Notes-esMX: Rastreador moderno estilo Decursive de bendiciones y auras de paladín con prioridades configurables por clase y rotación automática para WoW Forever.
+## Author: Marc Fernández
+## Version: 1.0.0
+## SavedVariables: PaladinBuffsForeverDB
+## IconTexture: Interface\Icons\Spell_Holy_GreaterBlessingofKings
+## DefaultState: enabled
+## AddonCompartmentFunc: PaladinBuffsForever_Compartment
+
+Compat.lua
+Locales.lua
+Data.lua
+Scanner.lua
+BuffGrid.lua
+ConfigFrame.lua
+Core.lua

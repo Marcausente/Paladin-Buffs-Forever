@@ -1,0 +1,832 @@
+local _, ns = ...
+
+local BuffGrid = {}
+ns.BuffGrid = BuffGrid
+
+local API = ns.API
+local Data = ns.Data
+local Scanner = ns.Scanner
+
+local WHITE = Data.WHITE
+local MAX_TILES = 40
+
+local mainFrame = nil
+local headerFrame = nil
+local auraButton = nil
+local autoButton = nil
+local lockBtn = nil
+local configBtn = nil
+local collapseBtn = nil
+local titleText = nil
+local counterText = nil
+local testBadge = nil
+local gridContainer = nil
+local minimapButton = nil
+
+local tiles = {}
+local currentEntries = {}
+local currentAuraInfo = nil
+local pendingSecureRefresh = false
+local collapsed = false
+local pulseTimer = 0
+
+local STATE_COLORS = {
+    NEEDS_BUFF = { bg = { 0.48, 0.08, 0.10, 0.92 }, border = { 0.96, 0.22, 0.24, 1.00 } },
+    EXPIRING   = { bg = { 0.50, 0.32, 0.05, 0.92 }, border = { 1.00, 0.74, 0.15, 1.00 } },
+    GREEN_MINE = { bg = { 0.06, 0.36, 0.18, 0.88 }, border = { 0.18, 0.86, 0.44, 0.95 } },
+    GREEN_ALL  = { bg = { 0.05, 0.30, 0.20, 0.86 }, border = { 0.16, 0.78, 0.50, 0.90 } },
+    NO_KNOWN   = { bg = { 0.14, 0.15, 0.20, 0.80 }, border = { 0.38, 0.42, 0.52, 0.75 } },
+    DEAD       = { bg = { 0.10, 0.10, 0.13, 0.72 }, border = { 0.28, 0.28, 0.34, 0.65 } },
+    OFFLINE    = { bg = { 0.10, 0.10, 0.13, 0.60 }, border = { 0.24, 0.24, 0.28, 0.55 } },
+}
+
+local function FormatShortDuration(seconds)
+    if not seconds or seconds <= 0 then return "" end
+    if seconds >= 3600 then
+        return math.floor(seconds / 3600 + 0.5) .. "h"
+    elseif seconds >= 60 then
+        return math.floor(seconds / 60) .. "m"
+    else
+        return math.floor(seconds) .. "s"
+    end
+end
+
+local function CreateBorderFrame(parent, size)
+    parent:SetBackdrop({
+        bgFile = WHITE,
+        edgeFile = WHITE,
+        edgeSize = size or 1,
+        insets = { left = 0, right = 0, top = 0, bottom = 0 },
+    })
+end
+
+local function SavePosition()
+    if not mainFrame or not PaladinBuffsForeverDB then return end
+    local point, _, relPoint, x, y = mainFrame:GetPoint(1)
+    if point and x and y then
+        PaladinBuffsForeverDB.position = {
+            point = point,
+            relPoint = relPoint or point,
+            x = x,
+            y = y,
+        }
+    end
+end
+
+function BuffGrid:RestorePosition()
+    if not mainFrame then return end
+    local pos = PaladinBuffsForeverDB and PaladinBuffsForeverDB.position
+    mainFrame:ClearAllPoints()
+    if pos and pos.point and pos.x and pos.y then
+        mainFrame:SetPoint(pos.point, UIParent, pos.relPoint or pos.point, pos.x, pos.y)
+    else
+        mainFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 120)
+    end
+end
+
+function BuffGrid:ResetPosition()
+    if InCombatLockdown() then return end
+    if PaladinBuffsForeverDB then
+        PaladinBuffsForeverDB.position = nil
+    end
+    self:RestorePosition()
+end
+
+local function CyclePreferredAura(delta)
+    local db = PaladinBuffsForeverDB
+    if not db or not db.settings then return end
+    local choices = { "ANY" }
+    for _, key in ipairs(Data.AURA_ORDER) do
+        if key ~= "ANY" and Scanner.knownAuras[key] then
+            choices[#choices + 1] = key
+        end
+    end
+    local cur = db.settings.preferredAura or "ANY"
+    local idx = 1
+    for i, k in ipairs(choices) do
+        if k == cur then idx = i break end
+    end
+    local nextIdx = ((idx - 1 + delta) % #choices) + 1
+    db.settings.preferredAura = choices[nextIdx]
+    BuffGrid:Refresh()
+    if ns.ConfigFrame and ns.ConfigFrame.RefreshValues then
+        ns.ConfigFrame:RefreshValues()
+    end
+end
+
+local function CreateHeaderButton(parent, width, height, labelText)
+    local btn = CreateFrame("Button", nil, parent, "BackdropTemplate")
+    btn:SetSize(width, height)
+    CreateBorderFrame(btn, 1)
+    btn:SetBackdropColor(0.14, 0.16, 0.24, 0.92)
+    btn:SetBackdropBorderColor(0.32, 0.36, 0.48, 0.80)
+    local fs = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fs:SetPoint("CENTER")
+    fs:SetText(labelText or "")
+    btn.label = fs
+    btn:SetScript("OnEnter", function(self)
+        self:SetBackdropBorderColor(0.96, 0.55, 0.73, 1.0)
+    end)
+    btn:SetScript("OnLeave", function(self)
+        self:SetBackdropBorderColor(0.32, 0.36, 0.48, 0.80)
+    end)
+    return btn
+end
+
+local function CreateTile(index)
+    local btn = CreateFrame("Button", "PBFUnitButton" .. index, gridContainer, "SecureActionButtonTemplate, BackdropTemplate")
+    btn:RegisterForClicks("AnyUp", "AnyDown")
+    btn:SetAttribute("useOnKeyDown", false)
+    btn:SetSize(46, 46)
+    CreateBorderFrame(btn, 2)
+    btn:SetBackdropColor(0.10, 0.12, 0.18, 0.90)
+    btn:SetBackdropBorderColor(0.30, 0.34, 0.42, 0.90)
+
+    local classBar = btn:CreateTexture(nil, "OVERLAY")
+    classBar:SetPoint("TOPLEFT", 2, -2)
+    classBar:SetPoint("TOPRIGHT", -2, -2)
+    classBar:SetHeight(3)
+    classBar:SetColorTexture(1, 1, 1, 1)
+    btn.classBar = classBar
+
+    local icon = btn:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(22, 22)
+    icon:SetPoint("CENTER", 0, 2)
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    btn.icon = icon
+
+    local checkBadge = btn:CreateTexture(nil, "OVERLAY")
+    checkBadge:SetSize(13, 13)
+    checkBadge:SetPoint("CENTER", 7, -2)
+    checkBadge:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
+    checkBadge:Hide()
+    btn.checkBadge = checkBadge
+
+    local timerText = btn:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+    timerText:SetPoint("TOPLEFT", 3, -6)
+    timerText:SetFont(timerText:GetFont(), 9, "OUTLINE")
+    timerText:SetTextColor(0.95, 0.95, 0.95)
+    btn.timerText = timerText
+
+    local nameText = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    nameText:SetPoint("BOTTOMLEFT", 2, 2)
+    nameText:SetPoint("BOTTOMRIGHT", -2, 2)
+    nameText:SetFont(nameText:GetFont(), 9, "OUTLINE")
+    nameText:SetJustifyH("CENTER")
+    nameText:SetWordWrap(false)
+    btn.nameText = nameText
+
+    -- Mini buff pips (K / W / M or configured top 3)
+    btn.pips = {}
+    for p = 1, 3 do
+        local pip = btn:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+        pip:SetFont(pip:GetFont(), 8, "OUTLINE")
+        pip:SetPoint("TOPRIGHT", -3 - ((3 - p) * 8), -6)
+        btn.pips[p] = pip
+    end
+
+    btn:SetScript("PreClick", function(self, mouseBtn, down)
+        if not down then return end
+        local e = self.entry
+        if not e or e.isSimulated or not e.unit then return end
+        local isGreen = (e.state == "GREEN_MINE" or e.state == "GREEN_ALL")
+        if isGreen and not IsShiftKeyDown() then return end
+        local spell = (mouseBtn == "RightButton") and (e.rightSpell or e.leftSpell) or e.leftSpell
+        if spell then
+            Scanner:NoteCastIntent(e.unit, spell)
+        end
+    end)
+
+    btn:SetScript("PostClick", function(self)
+        if self.entry then
+            C_Timer.After(0.25, function()
+                BuffGrid:Refresh()
+            end)
+        end
+    end)
+
+    btn:SetScript("OnEnter", function(self)
+        local e = self.entry
+        if not e then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        local cMeta = Data.CLASS_META[e.classFile]
+        local cc = cMeta and cMeta.color or { 1, 1, 1 }
+        GameTooltip:AddLine(string.format("%s (%s)", e.name, Data.GetClassDisplayName(e.classFile)), cc[1], cc[2], cc[3])
+
+        local statusStr = ns.T("STATUS_" .. (e.state == "GREEN_MINE" and "BUFFED_ME" or e.state == "GREEN_ALL" and "ALL_BUFFED" or e.state))
+        if e.state == "GREEN_MINE" or e.state == "GREEN_ALL" then
+            GameTooltip:AddLine(statusStr, 0.25, 0.92, 0.48)
+        elseif e.state == "EXPIRING" then
+            GameTooltip:AddLine(statusStr, 1.0, 0.78, 0.20)
+        elseif e.state == "NEEDS_BUFF" then
+            GameTooltip:AddLine(statusStr, 1.0, 0.30, 0.30)
+        else
+            GameTooltip:AddLine(statusStr, 0.65, 0.65, 0.70)
+        end
+
+        if e.inRange == false then
+            GameTooltip:AddLine(ns.T("OUT_OF_RANGE"), 0.95, 0.45, 0.25)
+        end
+
+        GameTooltip:AddLine(" ")
+        local prioNames = {}
+        for _, bk in ipairs(e.priorities or {}) do
+            if bk ~= "NONE" then
+                prioNames[#prioNames + 1] = Data.GetBuffDisplayName(bk)
+            end
+        end
+        GameTooltip:AddLine(ns.T("PRIORITIES_LABEL") .. " " .. table.concat(prioNames, " -> "), 0.80, 0.84, 0.92)
+
+        GameTooltip:AddLine(ns.T("ACTIVE_BUFFS_LABEL"), 0.80, 0.84, 0.92)
+        local anyBuff = false
+        for _, bk in ipairs(Data.BUFF_ORDER) do
+            local bData = e.activeBuffs and e.activeBuffs[bk]
+            if bData then
+                anyBuff = true
+                local who = bData.byPlayer and ("|cff44ee77" .. ns.T("CAST_BY_YOU") .. "|r")
+                    or ("|cffaaaaaa" .. ns.T("CAST_BY_OTHER") .. "|r")
+                local dur = bData.remaining and (" (" .. FormatShortDuration(bData.remaining) .. ")") or ""
+                GameTooltip:AddLine("  • " .. Data.GetBuffDisplayName(bk) .. dur .. " — " .. who, 1, 1, 1)
+            end
+        end
+        if not anyBuff then
+            GameTooltip:AddLine("  " .. ns.T("NONE_ACTIVE"), 0.55, 0.55, 0.60)
+        end
+
+        if (e.state == "NEEDS_BUFF" or e.state == "EXPIRING") and e.leftSpell then
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine(ns.T("NEXT_CAST_LEFT", e.leftSpell), 0.35, 0.90, 1.0)
+            if e.rightSpell and e.rightSpell ~= e.leftSpell then
+                GameTooltip:AddLine(ns.T("NEXT_CAST_RIGHT", e.rightSpell), 0.75, 0.85, 1.0)
+            end
+        elseif (e.state == "GREEN_MINE" or e.state == "GREEN_ALL") then
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine(ns.T("ALREADY_GREEN_TIP"), 0.50, 0.88, 0.60, true)
+        end
+
+        GameTooltip:Show()
+    end)
+
+    btn:SetScript("OnLeave", function()
+        GameTooltip:Hide()
+    end)
+
+    btn:Hide()
+    return btn
+end
+
+local function BuildMainFrame()
+    if mainFrame then return end
+
+    mainFrame = CreateFrame("Frame", "PaladinBuffsForeverFrame", UIParent, "BackdropTemplate")
+    mainFrame:SetSize(250, 120)
+    mainFrame:SetFrameStrata("MEDIUM")
+    mainFrame:SetClampedToScreen(true)
+    mainFrame:EnableMouse(true)
+    mainFrame:SetMovable(true)
+    mainFrame:RegisterForDrag("LeftButton")
+    CreateBorderFrame(mainFrame, 1)
+    mainFrame:SetBackdropColor(0.05, 0.06, 0.09, 0.90)
+    mainFrame:SetBackdropBorderColor(0.96, 0.55, 0.73, 0.45)
+
+    mainFrame:SetScript("OnDragStart", function(self)
+        local locked = PaladinBuffsForeverDB and PaladinBuffsForeverDB.settings and PaladinBuffsForeverDB.settings.locked
+        if not locked and not InCombatLockdown() then
+            self:StartMoving()
+        end
+    end)
+    mainFrame:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        SavePosition()
+    end)
+
+    -- Header Bar
+    headerFrame = CreateFrame("Frame", nil, mainFrame, "BackdropTemplate")
+    headerFrame:SetPoint("TOPLEFT", 1, -1)
+    headerFrame:SetPoint("TOPRIGHT", -1, -1)
+    headerFrame:SetHeight(28)
+    CreateBorderFrame(headerFrame, 1)
+    headerFrame:SetBackdropColor(0.09, 0.11, 0.16, 0.96)
+    headerFrame:SetBackdropBorderColor(0.22, 0.25, 0.34, 0.70)
+
+    local accent = headerFrame:CreateTexture(nil, "OVERLAY")
+    accent:SetPoint("TOPLEFT", 1, -1)
+    accent:SetPoint("BOTTOMLEFT", 1, 1)
+    accent:SetWidth(3)
+    accent:SetColorTexture(0.96, 0.55, 0.73, 1.0)
+
+    titleText = headerFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    titleText:SetPoint("LEFT", accent, "RIGHT", 6, 0)
+    titleText:SetText("|cffF48CBAPBF|r")
+
+    counterText = headerFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    counterText:SetPoint("LEFT", titleText, "RIGHT", 6, 0)
+    counterText:SetText("0/0")
+
+    -- Aura Status Secure Button (Red alert when aura is missing/unrenewed!)
+    auraButton = CreateFrame("Button", "PBFAuraButton", headerFrame, "SecureActionButtonTemplate, BackdropTemplate")
+    auraButton:RegisterForClicks("AnyUp", "AnyDown")
+    auraButton:SetAttribute("useOnKeyDown", false)
+    auraButton:SetSize(74, 22)
+    auraButton:SetPoint("LEFT", counterText, "RIGHT", 8, 0)
+    auraButton:EnableMouseWheel(true)
+    CreateBorderFrame(auraButton, 1)
+    auraButton:SetBackdropColor(0.10, 0.35, 0.18, 0.95)
+    auraButton:SetBackdropBorderColor(0.20, 0.85, 0.42, 0.95)
+
+    local auraIcon = auraButton:CreateTexture(nil, "ARTWORK")
+    auraIcon:SetSize(16, 16)
+    auraIcon:SetPoint("LEFT", 3, 0)
+    auraIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    auraIcon:SetTexture(Data.AURAS.DEVOTION.icon)
+    auraButton.icon = auraIcon
+
+    local auraLabel = auraButton:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    auraLabel:SetPoint("LEFT", auraIcon, "RIGHT", 4, 0)
+    auraLabel:SetPoint("RIGHT", -3, 0)
+    auraLabel:SetFont(auraLabel:GetFont(), 9, "OUTLINE")
+    auraLabel:SetJustifyH("LEFT")
+    auraLabel:SetWordWrap(false)
+    auraButton.label = auraLabel
+
+    auraButton:SetScript("PreClick", function(_, button, down)
+        if not down or button == "RightButton" then return end
+        if currentAuraInfo and currentAuraInfo.castSpellName then
+            Scanner:NoteCastIntent("player", currentAuraInfo.castSpellName)
+        end
+    end)
+
+    auraButton:SetScript("PostClick", function(_, button)
+        if button == "RightButton" then
+            CyclePreferredAura(1)
+        else
+            C_Timer.After(0.25, function()
+                BuffGrid:Refresh()
+            end)
+        end
+    end)
+    auraButton:SetScript("OnMouseWheel", function(_, delta)
+        CyclePreferredAura(delta > 0 and -1 or 1)
+    end)
+    auraButton:SetScript("OnEnter", function(self)
+        if not currentAuraInfo then return end
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine(ns.T("AURA_TOOLTIP_TITLE"), 0.96, 0.55, 0.73)
+        local prefKey = (PaladinBuffsForeverDB and PaladinBuffsForeverDB.settings and PaladinBuffsForeverDB.settings.preferredAura) or "ANY"
+        local prefLabel = prefKey == "ANY" and ns.T("AURA_ANY") or ns.T(Data.AURAS[prefKey].localeKey)
+        GameTooltip:AddLine(ns.T("CFG_PREF_AURA") .. ": " .. prefLabel, 1, 1, 1)
+        if currentAuraInfo.state == "MISSING" then
+            GameTooltip:AddLine(ns.T("AURA_TOOLTIP_MISSING"), 1.0, 0.25, 0.25, true)
+        elseif currentAuraInfo.state == "OTHER" then
+            GameTooltip:AddLine(ns.T("AURA_TOOLTIP_OTHER"), 1.0, 0.65, 0.20, true)
+        else
+            GameTooltip:AddLine(ns.T("AURA_TOOLTIP_OK"), 0.25, 0.92, 0.45, true)
+        end
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(ns.T("AURA_TOOLTIP_CONTROLS"), 0.75, 0.80, 0.88)
+        GameTooltip:Show()
+    end)
+    auraButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+    -- Header action buttons (right side)
+    collapseBtn = CreateHeaderButton(headerFrame, 20, 20, "-")
+    collapseBtn:SetPoint("RIGHT", -4, 0)
+    collapseBtn:SetScript("OnClick", function()
+        collapsed = not collapsed
+        collapseBtn.label:SetText(collapsed and "+" or "-")
+        BuffGrid:Refresh()
+    end)
+
+    configBtn = CreateHeaderButton(headerFrame, 22, 20, "Cfg")
+    configBtn:SetPoint("RIGHT", collapseBtn, "LEFT", -3, 0)
+    configBtn:SetScript("OnClick", function()
+        if ns.ConfigFrame then
+            ns.ConfigFrame:Toggle()
+        end
+    end)
+
+    lockBtn = CreateHeaderButton(headerFrame, 20, 20, "U")
+    lockBtn:SetPoint("RIGHT", configBtn, "LEFT", -3, 0)
+    lockBtn:SetScript("OnClick", function()
+        if PaladinBuffsForeverDB and PaladinBuffsForeverDB.settings then
+            PaladinBuffsForeverDB.settings.locked = not PaladinBuffsForeverDB.settings.locked
+            BuffGrid:Refresh()
+            if ns.ConfigFrame and ns.ConfigFrame.RefreshValues then
+                ns.ConfigFrame:RefreshValues()
+            end
+        end
+    end)
+
+    -- Smart Auto-Buff Secure Button
+    autoButton = CreateFrame("Button", "PBFAutoBuffButton", headerFrame, "SecureActionButtonTemplate, BackdropTemplate")
+    autoButton:RegisterForClicks("AnyUp", "AnyDown")
+    autoButton:SetAttribute("useOnKeyDown", false)
+    autoButton:SetSize(40, 20)
+    autoButton:SetPoint("RIGHT", lockBtn, "LEFT", -4, 0)
+    CreateBorderFrame(autoButton, 1)
+    autoButton:SetBackdropColor(0.16, 0.20, 0.30, 0.95)
+    autoButton:SetBackdropBorderColor(0.42, 0.68, 1.00, 0.85)
+    local autoLabel = autoButton:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    autoLabel:SetPoint("CENTER")
+    autoLabel:SetFont(autoLabel:GetFont(), 9, "OUTLINE")
+    autoLabel:SetText(ns.T("AUTO_BUFF"))
+    autoButton.label = autoLabel
+    autoButton:SetScript("PreClick", function(self, _, down)
+        if not down then return end
+        if self.targetUnit and self.targetSpell then
+            Scanner:NoteCastIntent(self.targetUnit, self.targetSpell)
+        end
+    end)
+
+    autoButton:SetScript("PostClick", function()
+        C_Timer.After(0.25, function()
+            BuffGrid:Refresh()
+        end)
+    end)
+    autoButton:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine(ns.T("AUTO_BUFF"), 0.42, 0.72, 1.0)
+        GameTooltip:AddLine(ns.T("AUTO_TOOLTIP"), 1, 1, 1, true)
+        if self.targetName and self.targetSpell then
+            GameTooltip:AddLine(string.format("-> %s: %s", self.targetName, self.targetSpell), 0.35, 0.95, 0.55)
+        else
+            GameTooltip:AddLine(ns.T("AUTO_NONE"), 0.45, 0.90, 0.55)
+        end
+        GameTooltip:Show()
+    end)
+    autoButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+    testBadge = headerFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    testBadge:SetPoint("BOTTOM", headerFrame, "TOP", 0, 2)
+    testBadge:SetText("|cffffcc00[TEST MODE]|r")
+    testBadge:Hide()
+
+    -- Grid Container
+    gridContainer = CreateFrame("Frame", nil, mainFrame)
+    gridContainer:SetPoint("TOPLEFT", headerFrame, "BOTTOMLEFT", 6, -6)
+    gridContainer:SetPoint("BOTTOMRIGHT", mainFrame, "BOTTOMRIGHT", -6, 6)
+
+    for i = 1, MAX_TILES do
+        tiles[i] = CreateTile(i)
+    end
+
+    -- Subtle pulse animation for missing Aura alert
+    mainFrame:SetScript("OnUpdate", function(_, elapsed)
+        pulseTimer = pulseTimer + elapsed
+        if currentAuraInfo and (currentAuraInfo.state == "MISSING" or currentAuraInfo.state == "OTHER") then
+            local pulse = 0.55 + 0.45 * math.abs(math.sin(pulseTimer * 4.0))
+            auraButton:SetBackdropBorderColor(1.0, 0.20 * pulse, 0.20 * pulse, 1.0)
+            auraButton:SetBackdropColor(0.55 + 0.25 * pulse, 0.08, 0.10, 0.96)
+        end
+    end)
+end
+
+function BuffGrid:UpdateAuraDisplay()
+    if not auraButton then return end
+    local info = Scanner:ScanPlayerAura()
+    currentAuraInfo = info
+
+    auraButton.icon:SetTexture(info.castIcon or Data.AURAS.DEVOTION.icon)
+
+    if info.state == "MISSING" then
+        auraButton.label:SetText(ns.T("AURA_MISSING"))
+        auraButton.label:SetTextColor(1.0, 0.85, 0.85)
+        auraButton:SetBackdropColor(0.75, 0.10, 0.12, 0.96)
+        auraButton:SetBackdropBorderColor(1.0, 0.25, 0.25, 1.0)
+    elseif info.state == "OTHER" then
+        auraButton.label:SetText(ns.T("AURA_OTHER"))
+        auraButton.label:SetTextColor(1.0, 0.85, 0.55)
+        auraButton:SetBackdropColor(0.72, 0.14, 0.12, 0.96)
+        auraButton:SetBackdropBorderColor(1.0, 0.35, 0.20, 1.0)
+    else
+        auraButton.label:SetText(ns.T("AURA_OK"))
+        auraButton.label:SetTextColor(0.75, 1.0, 0.82)
+        auraButton:SetBackdropColor(0.08, 0.36, 0.18, 0.92)
+        auraButton:SetBackdropBorderColor(0.20, 0.85, 0.42, 0.95)
+    end
+
+    if not InCombatLockdown() then
+        if info.castSpellName then
+            auraButton:SetAttribute("type1", "spell")
+            auraButton:SetAttribute("unit1", "player")
+            auraButton:SetAttribute("spell1", info.castSpellName)
+        else
+            auraButton:SetAttribute("type1", nil)
+            auraButton:SetAttribute("spell1", nil)
+        end
+    else
+        pendingSecureRefresh = true
+    end
+end
+
+function BuffGrid:ShouldShowMainFrame(entries)
+    local db = PaladinBuffsForeverDB
+    if not db or not db.settings then return false end
+    if db.settings.hidden then return false end
+    if db.settings.testMode then return true end
+    if db.settings.onlyPaladin then
+        local _, playerClass = UnitClass("player")
+        if playerClass ~= "PALADIN" then
+            return false
+        end
+    end
+    if #entries == 0 then return false end
+    return true
+end
+
+function BuffGrid:Refresh()
+    if not mainFrame then return end
+    local db = PaladinBuffsForeverDB
+    if not db or not db.settings then return end
+
+    local settings = db.settings
+    local inCombat = InCombatLockdown()
+
+    self:UpdateAuraDisplay()
+    local entries = Scanner:ScanRoster()
+    currentEntries = entries
+
+    local visible = self:ShouldShowMainFrame(entries)
+    if not inCombat then
+        mainFrame:SetShown(visible)
+        mainFrame:SetScale(settings.scale or 1.0)
+    else
+        pendingSecureRefresh = true
+    end
+
+    testBadge:SetShown(settings.testMode and true or false)
+    lockBtn.label:SetText(settings.locked and "L" or "U")
+    autoButton.label:SetText(ns.T("AUTO_BUFF"))
+
+    if not visible then return end
+
+    local cols = math.max(1, math.min(20, settings.columns or 5))
+    local tileSize = math.max(28, math.min(64, settings.tileSize or 46))
+    local spacing = 4
+    local showPips = settings.showPips ~= false
+    local showTimer = settings.showTimer ~= false
+
+    local greenCount, eligibleCount = 0, 0
+    local nextAutoEntry = nil
+
+    for i = 1, MAX_TILES do
+        local btn = tiles[i]
+        local e = entries[i]
+        if e and not collapsed then
+            btn.entry = e
+            local cMeta = Data.CLASS_META[e.classFile]
+            local cc = cMeta and cMeta.color or { 0.7, 0.7, 0.7 }
+            btn.classBar:SetColorTexture(cc[1], cc[2], cc[3], 1.0)
+
+            local palette = STATE_COLORS[e.state] or STATE_COLORS.NO_KNOWN
+            btn:SetBackdropColor(unpack(palette.bg))
+            btn:SetBackdropBorderColor(unpack(palette.border))
+
+            local isGreen = (e.state == "GREEN_MINE" or e.state == "GREEN_ALL")
+            if e.state ~= "DEAD" and e.state ~= "OFFLINE" then
+                eligibleCount = eligibleCount + 1
+                if isGreen then
+                    greenCount = greenCount + 1
+                end
+            end
+
+            if e.icon then
+                btn.icon:SetTexture(e.icon)
+                btn.icon:SetDesaturated(e.state == "DEAD" or e.state == "OFFLINE")
+                btn.icon:Show()
+            elseif cMeta then
+                btn.icon:SetTexture(cMeta.icon)
+                btn.icon:SetDesaturated(true)
+                btn.icon:Show()
+            else
+                btn.icon:Hide()
+            end
+
+            btn.checkBadge:SetShown(isGreen)
+
+            btn.nameText:SetText(e.shortName or "?")
+            btn.nameText:SetTextColor(cc[1], cc[2], cc[3])
+
+            if showTimer and e.myRemaining and e.myRemaining > 0 then
+                btn.timerText:SetText(FormatShortDuration(e.myRemaining))
+                btn.timerText:Show()
+            else
+                btn.timerText:Hide()
+            end
+
+            for p = 1, 3 do
+                local pip = btn.pips[p]
+                local bKey = e.priorities and e.priorities[p]
+                if showPips and bKey and bKey ~= "NONE" then
+                    local bData = e.activeBuffs and e.activeBuffs[bKey]
+                    local bMeta = Data.BUFFS[bKey]
+                    pip:SetText(Data.GetBuffShortTag(bKey))
+                    if bData then
+                        if bData.byPlayer then
+                            pip:SetTextColor(0.30, 1.0, 0.45)
+                        else
+                            local bc = bMeta and bMeta.color or { 0.75, 0.85, 1.0 }
+                            pip:SetTextColor(bc[1], bc[2], bc[3])
+                        end
+                    else
+                        pip:SetTextColor(0.35, 0.35, 0.42, 0.75)
+                    end
+                    pip:Show()
+                else
+                    pip:Hide()
+                end
+            end
+
+            btn:SetAlpha((e.inRange == false or e.state == "DEAD" or e.state == "OFFLINE") and 0.50 or 1.0)
+
+            if not nextAutoEntry and (e.state == "NEEDS_BUFF" or e.state == "EXPIRING") and e.leftSpell and e.inRange ~= false then
+                nextAutoEntry = e
+            end
+
+            if not inCombat then
+                btn:SetSize(tileSize, tileSize)
+                local col = (i - 1) % cols
+                local row = math.floor((i - 1) / cols)
+                btn:ClearAllPoints()
+                btn:SetPoint("TOPLEFT", gridContainer, "TOPLEFT", col * (tileSize + spacing), -row * (tileSize + spacing))
+
+                if (e.state == "NEEDS_BUFF" or e.state == "EXPIRING") and e.leftSpell and not e.isSimulated then
+                    btn:SetAttribute("type1", "spell")
+                    btn:SetAttribute("unit1", e.unit)
+                    btn:SetAttribute("spell1", e.leftSpell)
+                    btn:SetAttribute("type2", "spell")
+                    btn:SetAttribute("unit2", e.unit)
+                    btn:SetAttribute("spell2", e.rightSpell or e.leftSpell)
+                    btn:SetAttribute("shift-type1", nil)
+                    btn:SetAttribute("shift-spell1", nil)
+                elseif isGreen and e.leftSpell and not e.isSimulated then
+                    -- Green tiles are protected on normal left-click so you don't overwrite; Shift+Left forces recast
+                    btn:SetAttribute("type1", nil)
+                    btn:SetAttribute("spell1", nil)
+                    btn:SetAttribute("type2", nil)
+                    btn:SetAttribute("spell2", nil)
+                    btn:SetAttribute("shift-type1", "spell")
+                    btn:SetAttribute("shift-unit1", e.unit)
+                    btn:SetAttribute("shift-spell1", e.leftSpell)
+                else
+                    btn:SetAttribute("type1", nil)
+                    btn:SetAttribute("spell1", nil)
+                    btn:SetAttribute("type2", nil)
+                    btn:SetAttribute("spell2", nil)
+                    btn:SetAttribute("shift-type1", nil)
+                    btn:SetAttribute("shift-spell1", nil)
+                end
+                btn:Show()
+            end
+        else
+            btn.entry = nil
+            if e and e.state ~= "DEAD" and e.state ~= "OFFLINE" then
+                eligibleCount = eligibleCount + 1
+                if e.state == "GREEN_MINE" or e.state == "GREEN_ALL" then
+                    greenCount = greenCount + 1
+                end
+            end
+            if not inCombat then
+                btn:Hide()
+            end
+        end
+    end
+
+    -- Update counter text
+    counterText:SetText(string.format("%d/%d", greenCount, eligibleCount))
+    if eligibleCount > 0 and greenCount >= eligibleCount then
+        counterText:SetTextColor(0.25, 0.92, 0.48)
+    elseif greenCount == 0 and eligibleCount > 0 then
+        counterText:SetTextColor(1.0, 0.32, 0.32)
+    else
+        counterText:SetTextColor(1.0, 0.80, 0.28)
+    end
+
+    -- Update Auto-Buff header button
+    if nextAutoEntry then
+        autoButton.targetUnit = nextAutoEntry.unit
+        autoButton.targetName = nextAutoEntry.shortName
+        autoButton.targetSpell = nextAutoEntry.leftSpell
+        autoButton:SetBackdropColor(0.55, 0.14, 0.16, 0.95)
+        autoButton:SetBackdropBorderColor(1.0, 0.35, 0.35, 1.0)
+        if not inCombat and not nextAutoEntry.isSimulated then
+            autoButton:SetAttribute("type1", "spell")
+            autoButton:SetAttribute("unit1", nextAutoEntry.unit)
+            autoButton:SetAttribute("spell1", nextAutoEntry.leftSpell)
+        end
+    else
+        autoButton.targetUnit = nil
+        autoButton.targetName = nil
+        autoButton.targetSpell = nil
+        autoButton:SetBackdropColor(0.08, 0.36, 0.18, 0.92)
+        autoButton:SetBackdropBorderColor(0.20, 0.85, 0.42, 0.95)
+        if not inCombat then
+            autoButton:SetAttribute("type1", nil)
+            autoButton:SetAttribute("spell1", nil)
+        end
+    end
+
+    if not inCombat then
+        local count = math.min(#entries, MAX_TILES)
+        local usedCols = math.max(1, math.min(cols, count))
+        local rows = math.max(1, math.ceil(count / cols))
+        local gridWidth = usedCols * tileSize + math.max(0, usedCols - 1) * spacing + 12
+        local minHeaderWidth = 260
+        local finalWidth = math.max(minHeaderWidth, gridWidth)
+        local finalHeight = collapsed and 30 or (30 + 12 + rows * tileSize + math.max(0, rows - 1) * spacing)
+        mainFrame:SetSize(finalWidth, finalHeight)
+        gridContainer:SetShown(not collapsed)
+    end
+end
+
+function BuffGrid:OnCombatEnd()
+    if pendingSecureRefresh then
+        pendingSecureRefresh = false
+        self:Refresh()
+    end
+end
+
+function BuffGrid:ToggleVisibility()
+    if InCombatLockdown() then return end
+    local db = PaladinBuffsForeverDB
+    if not db or not db.settings then return end
+    db.settings.hidden = not db.settings.hidden
+    self:Refresh()
+end
+
+function BuffGrid:UpdateMinimapPosition()
+    if not minimapButton then return end
+    local db = PaladinBuffsForeverDB or {}
+    minimapButton:SetShown(not (db.settings and db.settings.showMinimap == false))
+    local angle = math.rad(db.minimapAngle or 215)
+    local radius = ((Minimap and Minimap:GetWidth()) or 140) / 2 + 5
+    minimapButton:ClearAllPoints()
+    minimapButton:SetPoint("CENTER", Minimap, "CENTER", math.cos(angle) * radius, math.sin(angle) * radius)
+end
+
+function BuffGrid:InitMinimapButton()
+    if minimapButton or not Minimap then return end
+    local btn = CreateFrame("Button", "PaladinBuffsForeverMinimapButton", Minimap)
+    btn:SetSize(32, 32)
+    btn:SetFrameStrata("MEDIUM")
+    btn:EnableMouse(true)
+    btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    btn:RegisterForDrag("LeftButton")
+    btn:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+
+    local icon = btn:CreateTexture(nil, "ARTWORK")
+    icon:SetTexture("Interface\\Icons\\Spell_Holy_GreaterBlessingofKings")
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    icon:SetSize(20, 20)
+    icon:SetPoint("CENTER")
+
+    local border = btn:CreateTexture(nil, "OVERLAY")
+    border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+    border:SetSize(54, 54)
+    border:SetPoint("TOPLEFT")
+
+    btn:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:AddLine(ns.T("ADDON_TITLE"), 0.96, 0.55, 0.73)
+        GameTooltip:AddLine(ns.T("MINIMAP_LINE1"), 1, 1, 1)
+        GameTooltip:AddLine(ns.T("MINIMAP_LINE2"), 0.85, 0.85, 0.85)
+        GameTooltip:AddLine(ns.T("MINIMAP_LINE3"), 0.70, 0.70, 0.70)
+        GameTooltip:Show()
+    end)
+    btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    btn:SetScript("OnClick", function(_, button)
+        if button == "RightButton" then
+            if ns.ConfigFrame then ns.ConfigFrame:Toggle() end
+        else
+            BuffGrid:ToggleVisibility()
+        end
+    end)
+
+    local dragging = false
+    btn:SetScript("OnDragStart", function() dragging = true end)
+    btn:SetScript("OnDragStop", function()
+        dragging = false
+        BuffGrid:UpdateMinimapPosition()
+    end)
+    btn:SetScript("OnUpdate", function()
+        if not dragging then return end
+        local cx, cy = GetCursorPosition()
+        local scale = Minimap:GetEffectiveScale()
+        cx, cy = cx / scale, cy / scale
+        local mx, my = Minimap:GetCenter()
+        if cx and cy and mx and my and PaladinBuffsForeverDB then
+            PaladinBuffsForeverDB.minimapAngle = math.deg(math.atan2(cy - my, cx - mx))
+            BuffGrid:UpdateMinimapPosition()
+        end
+    end)
+
+    minimapButton = btn
+    self:UpdateMinimapPosition()
+end
+
+function BuffGrid:Init()
+    BuildMainFrame()
+    self:RestorePosition()
+    self:InitMinimapButton()
+    self:Refresh()
+end

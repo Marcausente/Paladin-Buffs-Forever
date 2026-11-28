@@ -1,0 +1,496 @@
+local _, ns = ...
+
+local ConfigFrame = {}
+ns.ConfigFrame = ConfigFrame
+
+local Data = ns.Data
+local WHITE = Data.WHITE
+
+local frame = nil
+local activeTab = 1
+local tabButtons = {}
+local tabPanels = {}
+local refreshCallbacks = {}
+
+local PRIORITY_CHOICES = { "KINGS", "WISDOM", "MIGHT", "SALVATION", "LIGHT", "SANCTUARY", "NONE" }
+
+local function StylePanel(f, bgR, bgG, bgB, bgA, brR, brG, brB, brA)
+    f:SetBackdrop({
+        bgFile = WHITE,
+        edgeFile = WHITE,
+        edgeSize = 1,
+        insets = { left = 0, right = 0, top = 0, bottom = 0 },
+    })
+    f:SetBackdropColor(bgR or 0.08, bgG or 0.10, bgB or 0.14, bgA or 0.96)
+    f:SetBackdropBorderColor(brR or 0.25, brG or 0.28, brB or 0.36, brA or 0.85)
+end
+
+local function MakeButton(parent, w, h, text, onClick)
+    local btn = CreateFrame("Button", nil, parent, "BackdropTemplate")
+    btn:SetSize(w, h)
+    StylePanel(btn, 0.14, 0.17, 0.24, 0.95, 0.32, 0.38, 0.50, 0.90)
+    local fs = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fs:SetPoint("CENTER")
+    fs:SetText(text or "")
+    btn.label = fs
+    btn:SetScript("OnClick", onClick)
+    btn:SetScript("OnEnter", function(self)
+        self:SetBackdropBorderColor(0.96, 0.55, 0.73, 1.0)
+    end)
+    btn:SetScript("OnLeave", function(self)
+        self:SetBackdropBorderColor(0.32, 0.38, 0.50, 0.90)
+    end)
+    return btn
+end
+
+local function MakeCheckBox(parent, labelKey, getFn, setFn)
+    local cb = CreateFrame("CheckButton", nil, parent)
+    cb:SetSize(20, 20)
+
+    local box = CreateFrame("Frame", nil, cb, "BackdropTemplate")
+    box:SetSize(16, 16)
+    box:SetPoint("LEFT", 0, 0)
+    StylePanel(box, 0.12, 0.14, 0.20, 1.0, 0.35, 0.40, 0.52, 0.9)
+
+    local tick = box:CreateTexture(nil, "OVERLAY")
+    tick:SetSize(10, 10)
+    tick:SetPoint("CENTER")
+    tick:SetColorTexture(0.96, 0.55, 0.73, 1.0)
+
+    local fs = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fs:SetPoint("LEFT", box, "RIGHT", 8, 0)
+    fs:SetText(ns.T(labelKey))
+    cb.label = fs
+
+    local function Sync()
+        local checked = getFn() and true or false
+        tick:SetShown(checked)
+        box:SetBackdropBorderColor(checked and 0.96 or 0.35, checked and 0.55 or 0.40, checked and 0.73 or 0.52, 1.0)
+        fs:SetText(ns.T(labelKey))
+    end
+
+    cb:SetScript("OnClick", function()
+        setFn(not getFn())
+        Sync()
+        if ns.BuffGrid then ns.BuffGrid:Refresh() end
+    end)
+
+    refreshCallbacks[#refreshCallbacks + 1] = Sync
+    Sync()
+    return cb
+end
+
+local function MakeSlider(parent, labelKey, minVal, maxVal, step, isFloat, getFn, setFn)
+    local holder = CreateFrame("Frame", nil, parent)
+    holder:SetSize(240, 42)
+
+    local title = holder:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    title:SetPoint("TOPLEFT", 0, 0)
+
+    local valText = holder:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    valText:SetPoint("TOPRIGHT", 0, 0)
+
+    local slider = CreateFrame("Slider", nil, holder, "BackdropTemplate")
+    slider:SetPoint("BOTTOMLEFT", 0, 2)
+    slider:SetPoint("BOTTOMRIGHT", 0, 2)
+    slider:SetHeight(14)
+    slider:SetOrientation("HORIZONTAL")
+    slider:SetMinMaxValues(minVal, maxVal)
+    slider:SetValueStep(step)
+    slider:SetObeyStepOnDrag(true)
+    StylePanel(slider, 0.10, 0.12, 0.16, 1.0, 0.28, 0.32, 0.42, 0.9)
+
+    local thumb = slider:CreateTexture(nil, "OVERLAY")
+    thumb:SetSize(12, 14)
+    thumb:SetColorTexture(0.96, 0.55, 0.73, 1.0)
+    slider:SetThumbTexture(thumb)
+
+    local ignoreChange = false
+    local function FormatVal(v)
+        return isFloat and string.format("%.2f", v) or tostring(math.floor(v + 0.5))
+    end
+
+    local function Sync()
+        ignoreChange = true
+        local v = getFn()
+        slider:SetValue(v)
+        title:SetText(ns.T(labelKey))
+        valText:SetText(FormatVal(v))
+        ignoreChange = false
+    end
+
+    slider:SetScript("OnValueChanged", function(_, v)
+        if ignoreChange then return end
+        local rounded = isFloat and (math.floor(v * 20 + 0.5) / 20) or math.floor(v + 0.5)
+        valText:SetText(FormatVal(rounded))
+        setFn(rounded)
+        if ns.BuffGrid then ns.BuffGrid:Refresh() end
+    end)
+
+    refreshCallbacks[#refreshCallbacks + 1] = Sync
+    Sync()
+    return holder
+end
+
+local function CycleValue(list, current)
+    for i, v in ipairs(list) do
+        if v == current then
+            return list[(i % #list) + 1]
+        end
+    end
+    return list[1]
+end
+
+local function BuildPrioritiesTab(panel)
+    local desc = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    desc:SetPoint("TOPLEFT", 12, -10)
+    desc:SetPoint("TOPRIGHT", -12, -10)
+    desc:SetJustifyH("LEFT")
+    desc:SetWordWrap(true)
+    desc:SetTextColor(0.82, 0.86, 0.94)
+
+    local hint = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    hint:SetPoint("TOPLEFT", desc, "BOTTOMLEFT", 0, -4)
+    hint:SetPoint("TOPRIGHT", desc, "BOTTOMRIGHT", 0, -4)
+    hint:SetJustifyH("LEFT")
+
+    local rows = {}
+    local startY = -58
+
+    for idx, classFile in ipairs(Data.CLASS_ORDER) do
+        local row = CreateFrame("Frame", nil, panel, "BackdropTemplate")
+        row:SetPoint("TOPLEFT", 12, startY - (idx - 1) * 34)
+        row:SetPoint("TOPRIGHT", -12, startY - (idx - 1) * 34)
+        row:SetHeight(30)
+        StylePanel(row, 0.11, 0.13, 0.19, 0.92, 0.22, 0.25, 0.34, 0.70)
+
+        local cMeta = Data.CLASS_META[classFile]
+        local cIcon = row:CreateTexture(nil, "ARTWORK")
+        cIcon:SetSize(20, 20)
+        cIcon:SetPoint("LEFT", 6, 0)
+        cIcon:SetTexture(cMeta.icon)
+        cIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+
+        local cName = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        cName:SetPoint("LEFT", cIcon, "RIGHT", 8, 0)
+        cName:SetWidth(90)
+        cName:SetJustifyH("LEFT")
+        cName:SetTextColor(cMeta.color[1], cMeta.color[2], cMeta.color[3])
+
+        row.pills = {}
+        local baseX = 132
+
+        for slot = 1, 3 do
+            local pill = MakeButton(row, 110, 22, "", function()
+                local list = PaladinBuffsForeverDB.priorities[classFile]
+                list[slot] = CycleValue(PRIORITY_CHOICES, list[slot])
+                ConfigFrame:RefreshValues()
+                if ns.BuffGrid then ns.BuffGrid:Refresh() end
+            end)
+            pill:SetPoint("LEFT", baseX + (slot - 1) * 140, 0)
+
+            local pIcon = pill:CreateTexture(nil, "ARTWORK")
+            pIcon:SetSize(16, 16)
+            pIcon:SetPoint("LEFT", 4, 0)
+            pIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            pill.icon = pIcon
+
+            pill.label:ClearAllPoints()
+            pill.label:SetPoint("LEFT", pIcon, "RIGHT", 5, 0)
+            pill.label:SetPoint("RIGHT", -4, 0)
+            pill.label:SetJustifyH("LEFT")
+
+            row.pills[slot] = pill
+
+            if slot < 3 then
+                local swapBtn = MakeButton(row, 22, 22, "<>", function()
+                    local list = PaladinBuffsForeverDB.priorities[classFile]
+                    list[slot], list[slot + 1] = list[slot + 1], list[slot]
+                    ConfigFrame:RefreshValues()
+                    if ns.BuffGrid then ns.BuffGrid:Refresh() end
+                end)
+                swapBtn:SetPoint("LEFT", pill, "RIGHT", 4, 0)
+            end
+        end
+
+        rows[classFile] = row
+        rows[classFile].classLabel = cName
+    end
+
+    local resetBtn = MakeButton(panel, 170, 26, "", function()
+        PaladinBuffsForeverDB.priorities = Data.CopyDefaultPriorities()
+        ConfigFrame:RefreshValues()
+        if ns.BuffGrid then ns.BuffGrid:Refresh() end
+        print("|cffF48CBAPBF:|r " .. ns.T("CFG_DEFAULTS_RESTORED"))
+    end)
+    resetBtn:SetPoint("BOTTOMRIGHT", -12, 10)
+
+    refreshCallbacks[#refreshCallbacks + 1] = function()
+        desc:SetText(ns.T("CFG_PRIO_DESC"))
+        hint:SetText(ns.T("CFG_PRIO_HINT"))
+        resetBtn.label:SetText(ns.T("CFG_RESET_DEFAULTS"))
+        for _, classFile in ipairs(Data.CLASS_ORDER) do
+            local r = rows[classFile]
+            r.classLabel:SetText(Data.GetClassDisplayName(classFile))
+            local list = (PaladinBuffsForeverDB and PaladinBuffsForeverDB.priorities and PaladinBuffsForeverDB.priorities[classFile])
+                or Data.DEFAULT_PRIORITIES[classFile]
+            for slot = 1, 3 do
+                local bKey = list[slot] or "NONE"
+                local pill = r.pills[slot]
+                pill.label:SetText(slot .. ". " .. Data.GetBuffDisplayName(bKey))
+                local meta = Data.BUFFS[bKey]
+                if meta then
+                    pill.icon:SetTexture(ns.Scanner:GetBuffIcon(bKey))
+                    pill.icon:Show()
+                    pill.label:SetTextColor(meta.color[1], meta.color[2], meta.color[3])
+                else
+                    pill.icon:Hide()
+                    pill.label:SetTextColor(0.55, 0.55, 0.60)
+                end
+            end
+        end
+    end
+end
+
+local function BuildUITab(panel)
+    local sCol = MakeSlider(panel, "CFG_COLUMNS", 1, 20, 1, false,
+        function() return PaladinBuffsForeverDB.settings.columns end,
+        function(v) PaladinBuffsForeverDB.settings.columns = v end)
+    sCol:SetPoint("TOPLEFT", 16, -16)
+
+    local sSize = MakeSlider(panel, "CFG_TILE_SIZE", 28, 64, 2, false,
+        function() return PaladinBuffsForeverDB.settings.tileSize end,
+        function(v) PaladinBuffsForeverDB.settings.tileSize = v end)
+    sSize:SetPoint("TOPLEFT", 300, -16)
+
+    local sScale = MakeSlider(panel, "CFG_SCALE", 0.6, 1.6, 0.05, true,
+        function() return PaladinBuffsForeverDB.settings.scale end,
+        function(v) PaladinBuffsForeverDB.settings.scale = v end)
+    sScale:SetPoint("TOPLEFT", 16, -70)
+
+    local sRefresh = MakeSlider(panel, "CFG_REFRESH_MIN", 1, 20, 1, false,
+        function() return PaladinBuffsForeverDB.settings.refreshMinutes end,
+        function(v) PaladinBuffsForeverDB.settings.refreshMinutes = v end)
+    sRefresh:SetPoint("TOPLEFT", 300, -70)
+
+    -- Sort Mode Cycle Button
+    local sortLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    sortLabel:SetPoint("TOPLEFT", 16, -132)
+
+    local sortBtn = MakeButton(panel, 220, 24, "", function()
+        local order = { "NEEDS_FIRST", "CLASS", "GROUP" }
+        PaladinBuffsForeverDB.settings.sortMode = CycleValue(order, PaladinBuffsForeverDB.settings.sortMode)
+        ConfigFrame:RefreshValues()
+        if ns.BuffGrid then ns.BuffGrid:Refresh() end
+    end)
+    sortBtn:SetPoint("TOPLEFT", sortLabel, "BOTTOMLEFT", 0, -6)
+
+    -- Checkboxes
+    local checks = {
+        { key = "CFG_SHOW_SOLO",    field = "showWhenSolo" },
+        { key = "CFG_LOCK_FRAME",   field = "locked" },
+        { key = "CFG_SHOW_PIPS",    field = "showPips" },
+        { key = "CFG_SHOW_TIMER",   field = "showTimer" },
+        { key = "CFG_ONLY_PALADIN", field = "onlyPaladin" },
+        { key = "CFG_SHOW_MINIMAP", field = "showMinimap", extra = function() if ns.BuffGrid then ns.BuffGrid:UpdateMinimapPosition() end end },
+        { key = "CFG_TEST_MODE",    field = "testMode" },
+    }
+
+    for i, c in ipairs(checks) do
+        local cb = MakeCheckBox(panel, c.key,
+            function() return PaladinBuffsForeverDB.settings[c.field] end,
+            function(val)
+                PaladinBuffsForeverDB.settings[c.field] = val
+                if c.extra then c.extra() end
+            end)
+        local col = (i - 1) % 2
+        local row = math.floor((i - 1) / 2)
+        cb:SetPoint("TOPLEFT", 16 + col * 284, -196 - row * 32)
+    end
+
+    refreshCallbacks[#refreshCallbacks + 1] = function()
+        sortLabel:SetText(ns.T("CFG_SORT_MODE"))
+        local m = PaladinBuffsForeverDB.settings.sortMode
+        local mKey = (m == "CLASS" and "SORT_CLASS") or (m == "GROUP" and "SORT_GROUP") or "SORT_NEEDS_FIRST"
+        sortBtn.label:SetText(ns.T(mKey))
+    end
+end
+
+local function BuildAuraTab(panel)
+    local auraTitle = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    auraTitle:SetPoint("TOPLEFT", 16, -16)
+
+    local auraPills = {}
+    for idx, auraKey in ipairs(Data.AURA_ORDER) do
+        local btn = MakeButton(panel, 255, 26, "", function()
+            PaladinBuffsForeverDB.settings.preferredAura = auraKey
+            ConfigFrame:RefreshValues()
+            if ns.BuffGrid then ns.BuffGrid:Refresh() end
+        end)
+        local col = (idx - 1) % 2
+        local row = math.floor((idx - 1) / 2)
+        btn:SetPoint("TOPLEFT", 16 + col * 268, -40 - row * 32)
+
+        local icon = btn:CreateTexture(nil, "ARTWORK")
+        icon:SetSize(18, 18)
+        icon:SetPoint("LEFT", 6, 0)
+        icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        local meta = Data.AURAS[auraKey]
+        icon:SetTexture(meta and meta.icon or "Interface\\Icons\\Spell_Holy_AuraOfLight")
+        btn.icon = icon
+
+        btn.label:ClearAllPoints()
+        btn.label:SetPoint("LEFT", icon, "RIGHT", 8, 0)
+        btn.label:SetPoint("RIGHT", -6, 0)
+        btn.label:SetJustifyH("LEFT")
+
+        auraPills[auraKey] = btn
+    end
+
+    local cbWarnOther = MakeCheckBox(panel, "CFG_AURA_WARN_OTHER",
+        function() return PaladinBuffsForeverDB.settings.warnOtherAura end,
+        function(v) PaladinBuffsForeverDB.settings.warnOtherAura = v end)
+    cbWarnOther:SetPoint("TOPLEFT", 16, -214)
+
+    local cbGreater = MakeCheckBox(panel, "CFG_LEFT_PREFER_GREATER",
+        function() return PaladinBuffsForeverDB.settings.preferGreaterOnLeft end,
+        function(v) PaladinBuffsForeverDB.settings.preferGreaterOnLeft = v end)
+    cbGreater:SetPoint("TOPLEFT", 16, -246)
+
+    local cbReprio = MakeCheckBox(panel, "CFG_REPRIORITIZE_DROP",
+        function() return PaladinBuffsForeverDB.settings.reprioritizeOnHigherDrop end,
+        function(v) PaladinBuffsForeverDB.settings.reprioritizeOnHigherDrop = v end)
+    cbReprio:SetPoint("TOPLEFT", 16, -278)
+
+    local langLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    langLabel:SetPoint("TOPLEFT", 16, -322)
+
+    local langBtn = MakeButton(panel, 160, 24, "", function()
+        local cur = ns.GetLanguage()
+        PaladinBuffsForeverDB.settings.language = (cur == "es") and "en" or "es"
+        ConfigFrame:RefreshValues()
+        if ns.BuffGrid then ns.BuffGrid:Refresh() end
+    end)
+    langBtn:SetPoint("LEFT", langLabel, "RIGHT", 12, 0)
+
+    refreshCallbacks[#refreshCallbacks + 1] = function()
+        auraTitle:SetText(ns.T("CFG_PREF_AURA"))
+        local selected = PaladinBuffsForeverDB.settings.preferredAura or "ANY"
+        for _, auraKey in ipairs(Data.AURA_ORDER) do
+            local b = auraPills[auraKey]
+            local lKey = auraKey == "ANY" and "AURA_ANY" or Data.AURAS[auraKey].localeKey
+            b.label:SetText(ns.T(lKey))
+            if auraKey == selected then
+                b:SetBackdropColor(0.18, 0.28, 0.24, 1.0)
+                b:SetBackdropBorderColor(0.24, 0.90, 0.50, 1.0)
+                b.label:SetTextColor(0.60, 1.0, 0.72)
+            else
+                b:SetBackdropColor(0.14, 0.17, 0.24, 0.95)
+                b:SetBackdropBorderColor(0.32, 0.38, 0.50, 0.90)
+                b.label:SetTextColor(0.90, 0.92, 0.96)
+            end
+        end
+        langLabel:SetText(ns.T("CFG_LANGUAGE") .. ":")
+        langBtn.label:SetText(ns.GetLanguage() == "es" and ns.T("LANG_ES") or ns.T("LANG_EN"))
+    end
+end
+
+local function SelectTab(idx)
+    activeTab = idx
+    for i = 1, 3 do
+        tabPanels[i]:SetShown(i == idx)
+        if i == idx then
+            tabButtons[i]:SetBackdropColor(0.22, 0.16, 0.24, 1.0)
+            tabButtons[i]:SetBackdropBorderColor(0.96, 0.55, 0.73, 1.0)
+        else
+            tabButtons[i]:SetBackdropColor(0.12, 0.14, 0.20, 0.92)
+            tabButtons[i]:SetBackdropBorderColor(0.28, 0.32, 0.42, 0.80)
+        end
+    end
+end
+
+local function BuildConfigFrame()
+    if frame then return end
+
+    frame = CreateFrame("Frame", "PaladinBuffsForeverConfigFrame", UIParent, "BackdropTemplate")
+    frame:SetSize(580, 520)
+    frame:SetPoint("CENTER")
+    frame:SetFrameStrata("DIALOG")
+    frame:SetClampedToScreen(true)
+    frame:EnableMouse(true)
+    frame:SetMovable(true)
+    frame:RegisterForDrag("LeftButton")
+    StylePanel(frame, 0.06, 0.07, 0.10, 0.97, 0.96, 0.55, 0.73, 0.65)
+    frame:SetScript("OnDragStart", frame.StartMoving)
+    frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
+    tinsert(UISpecialFrames, "PaladinBuffsForeverConfigFrame")
+
+    local header = CreateFrame("Frame", nil, frame, "BackdropTemplate")
+    header:SetPoint("TOPLEFT", 1, -1)
+    header:SetPoint("TOPRIGHT", -1, -1)
+    header:SetHeight(34)
+    StylePanel(header, 0.10, 0.12, 0.18, 0.98, 0.24, 0.28, 0.36, 0.75)
+
+    local title = header:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    title:SetPoint("LEFT", 14, 0)
+    title:SetTextColor(0.96, 0.55, 0.73)
+    frame.titleText = title
+
+    local closeBtn = MakeButton(header, 24, 22, "X", function()
+        frame:Hide()
+    end)
+    closeBtn:SetPoint("RIGHT", -8, 0)
+
+    local tabKeys = { "TAB_PRIORITIES", "TAB_UI", "TAB_AURA" }
+    for i = 1, 3 do
+        local tb = MakeButton(frame, 175, 26, "", function()
+            SelectTab(i)
+        end)
+        tb:SetPoint("TOPLEFT", 14 + (i - 1) * 184, -44)
+        tb.localeKey = tabKeys[i]
+        tabButtons[i] = tb
+
+        local panel = CreateFrame("Frame", nil, frame, "BackdropTemplate")
+        panel:SetPoint("TOPLEFT", 14, -76)
+        panel:SetPoint("BOTTOMRIGHT", -14, 14)
+        StylePanel(panel, 0.08, 0.10, 0.14, 0.95, 0.22, 0.26, 0.34, 0.80)
+        tabPanels[i] = panel
+    end
+
+    BuildPrioritiesTab(tabPanels[1])
+    BuildUITab(tabPanels[2])
+    BuildAuraTab(tabPanels[3])
+
+    refreshCallbacks[#refreshCallbacks + 1] = function()
+        frame.titleText:SetText(ns.T("CFG_TITLE"))
+        for i = 1, 3 do
+            tabButtons[i].label:SetText(ns.T(tabButtons[i].localeKey))
+        end
+    end
+
+    SelectTab(1)
+    frame:Hide()
+end
+
+function ConfigFrame:RefreshValues()
+    if not frame then return end
+    for _, fn in ipairs(refreshCallbacks) do
+        fn()
+    end
+end
+
+function ConfigFrame:Toggle()
+    if not frame then BuildConfigFrame() end
+    if frame:IsShown() then
+        frame:Hide()
+    else
+        self:RefreshValues()
+        frame:Show()
+    end
+end
+
+function ConfigFrame:Show()
+    if not frame then BuildConfigFrame() end
+    self:RefreshValues()
+    frame:Show()
+end
