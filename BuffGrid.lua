@@ -7,7 +7,10 @@ local API = ns.API
 local Data = ns.Data
 local Scanner = ns.Scanner
 
-local WHITE = Data.WHITE
+local TOOLTIP_BG = "Interface\\Tooltips\\UI-Tooltip-Background"
+local TOOLTIP_BORDER = "Interface\\Tooltips\\UI-Tooltip-Border"
+local STATUSBAR_TEX = "Interface\\TargetingFrame\\UI-StatusBar"
+local HIGHLIGHT_TEX = "Interface\\Buttons\\ButtonHilight-Square"
 local MAX_TILES = 40
 local unpack = _G.unpack or table.unpack
 
@@ -54,13 +57,13 @@ local allGreenState = false
 local currentAlpha = 1.0
 
 local STATE_COLORS = {
-    NEEDS_BUFF = { bg = { 0.48, 0.08, 0.10, 0.92 }, border = { 0.96, 0.22, 0.24, 1.00 } },
-    EXPIRING   = { bg = { 0.50, 0.32, 0.05, 0.92 }, border = { 1.00, 0.74, 0.15, 1.00 } },
-    GREEN_MINE = { bg = { 0.06, 0.36, 0.18, 0.88 }, border = { 0.18, 0.86, 0.44, 0.95 } },
-    GREEN_ALL  = { bg = { 0.05, 0.30, 0.20, 0.86 }, border = { 0.16, 0.78, 0.50, 0.90 } },
-    NO_KNOWN   = { bg = { 0.14, 0.15, 0.20, 0.80 }, border = { 0.38, 0.42, 0.52, 0.75 } },
-    DEAD       = { bg = { 0.10, 0.10, 0.13, 0.72 }, border = { 0.28, 0.28, 0.34, 0.65 } },
-    OFFLINE    = { bg = { 0.10, 0.10, 0.13, 0.60 }, border = { 0.24, 0.24, 0.28, 0.55 } },
+    NEEDS_BUFF = { bg = { 0.42, 0.08, 0.08, 0.92 }, border = { 0.88, 0.25, 0.22, 1.00 } },
+    EXPIRING   = { bg = { 0.45, 0.28, 0.05, 0.92 }, border = { 0.95, 0.72, 0.16, 1.00 } },
+    GREEN_MINE = { bg = { 0.08, 0.30, 0.14, 0.90 }, border = { 0.28, 0.78, 0.38, 0.95 } },
+    GREEN_ALL  = { bg = { 0.06, 0.25, 0.16, 0.88 }, border = { 0.24, 0.72, 0.44, 0.90 } },
+    NO_KNOWN   = { bg = { 0.14, 0.14, 0.16, 0.85 }, border = { 0.48, 0.44, 0.38, 0.80 } },
+    DEAD       = { bg = { 0.09, 0.09, 0.11, 0.76 }, border = { 0.34, 0.32, 0.30, 0.70 } },
+    OFFLINE    = { bg = { 0.09, 0.09, 0.11, 0.62 }, border = { 0.28, 0.27, 0.25, 0.60 } },
 }
 
 local function FormatShortDuration(seconds)
@@ -74,13 +77,25 @@ local function FormatShortDuration(seconds)
     end
 end
 
-local function CreateBorderFrame(parent, size)
+local function CreateBorderFrame(parent, edgeSize, inset)
+    local pad = inset or 2
     parent:SetBackdrop({
-        bgFile = WHITE,
-        edgeFile = WHITE,
-        edgeSize = size or 1,
-        insets = { left = 0, right = 0, top = 0, bottom = 0 },
+        bgFile = TOOLTIP_BG,
+        edgeFile = TOOLTIP_BORDER,
+        tile = true,
+        tileSize = 16,
+        edgeSize = edgeSize or 8,
+        insets = { left = pad, right = pad, top = pad, bottom = pad },
     })
+end
+
+local function AddBlizzardSheen(parent, r, g, b, a)
+    local tex = parent:CreateTexture(nil, "BACKGROUND", nil, 1)
+    tex:SetTexture(STATUSBAR_TEX)
+    tex:SetPoint("TOPLEFT", 2, -2)
+    tex:SetPoint("BOTTOMRIGHT", -2, 2)
+    tex:SetVertexColor(r or 0.20, g or 0.18, b or 0.15, a or 0.35)
+    return tex
 end
 
 local function SavePosition()
@@ -149,18 +164,22 @@ end
 local function CreateHeaderButton(parent, width, height, labelText)
     local btn = CreateFrame("Button", nil, parent, "BackdropTemplate")
     btn:SetSize(width, height)
-    CreateBorderFrame(btn, 1)
-    btn:SetBackdropColor(0.14, 0.16, 0.24, 0.92)
-    btn:SetBackdropBorderColor(0.32, 0.36, 0.48, 0.80)
-    local fs = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    CreateBorderFrame(btn, 6, 1)
+    btn:SetBackdropColor(0.16, 0.13, 0.10, 0.92)
+    btn:SetBackdropBorderColor(0.66, 0.58, 0.42, 0.90)
+    AddBlizzardSheen(btn, 0.24, 0.20, 0.15, 0.45)
+    btn:SetHighlightTexture(HIGHLIGHT_TEX, "ADD")
+    local hl = btn:GetHighlightTexture()
+    if hl then hl:SetAlpha(0.50) end
+    local fs = btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     fs:SetPoint("CENTER")
     fs:SetText(labelText or "")
     btn.label = fs
     btn:SetScript("OnEnter", function(self)
-        self:SetBackdropBorderColor(0.96, 0.55, 0.73, 1.0)
+        self:SetBackdropBorderColor(1.0, 0.82, 0.0, 1.0)
     end)
     btn:SetScript("OnLeave", function(self)
-        self:SetBackdropBorderColor(0.32, 0.36, 0.48, 0.80)
+        self:SetBackdropBorderColor(0.66, 0.58, 0.42, 0.90)
     end)
     return btn
 end
@@ -170,15 +189,19 @@ local function CreateTile(index)
     btn:RegisterForClicks("AnyUp", "AnyDown")
     btn:SetAttribute("useOnKeyDown", false)
     btn:SetSize(24, 24)
-    CreateBorderFrame(btn, 1)
-    btn:SetBackdropColor(0.10, 0.12, 0.18, 0.85)
-    btn:SetBackdropBorderColor(0.30, 0.34, 0.42, 0.90)
+    CreateBorderFrame(btn, 6, 1)
+    btn:SetBackdropColor(0.10, 0.10, 0.12, 0.88)
+    btn:SetBackdropBorderColor(0.48, 0.44, 0.38, 0.90)
+    AddBlizzardSheen(btn, 0.18, 0.18, 0.20, 0.30)
+    btn:SetHighlightTexture(HIGHLIGHT_TEX, "ADD")
+    local hl = btn:GetHighlightTexture()
+    if hl then hl:SetAlpha(0.50) end
 
     local classBar = btn:CreateTexture(nil, "OVERLAY")
-    classBar:SetPoint("TOPLEFT", 1, -1)
-    classBar:SetPoint("TOPRIGHT", -1, -1)
+    classBar:SetPoint("TOPLEFT", 2, -2)
+    classBar:SetPoint("TOPRIGHT", -2, -2)
     classBar:SetHeight(2)
-    classBar:SetColorTexture(1, 1, 1, 1)
+    classBar:SetTexture(STATUSBAR_TEX)
     btn.classBar = classBar
 
     local icon = btn:CreateTexture(nil, "ARTWORK")
@@ -318,15 +341,15 @@ local function BuildMainFrame()
     if mainFrame then return end
 
     mainFrame = CreateFrame("Frame", "PaladinBuffsForeverFrame", UIParent, "BackdropTemplate")
-    mainFrame:SetSize(228, 64)
+    mainFrame:SetSize(236, 68)
     mainFrame:SetFrameStrata("MEDIUM")
     mainFrame:SetClampedToScreen(true)
     mainFrame:EnableMouse(true)
     mainFrame:SetMovable(true)
     mainFrame:RegisterForDrag("LeftButton")
-    CreateBorderFrame(mainFrame, 1)
-    mainFrame:SetBackdropColor(0.04, 0.05, 0.08, 0.72)
-    mainFrame:SetBackdropBorderColor(0.96, 0.55, 0.73, 0.38)
+    CreateBorderFrame(mainFrame, 10, 3)
+    mainFrame:SetBackdropColor(0.05, 0.05, 0.07, 0.88)
+    mainFrame:SetBackdropBorderColor(0.72, 0.64, 0.48, 0.95)
 
     mainFrame:SetScript("OnDragStart", function(self)
         local locked = PaladinBuffsForeverDB and PaladinBuffsForeverDB.settings and PaladinBuffsForeverDB.settings.locked
@@ -341,23 +364,18 @@ local function BuildMainFrame()
 
     -- Compact Header Bar
     headerFrame = CreateFrame("Frame", nil, mainFrame, "BackdropTemplate")
-    headerFrame:SetPoint("TOPLEFT", 1, -1)
-    headerFrame:SetPoint("TOPRIGHT", -1, -1)
+    headerFrame:SetPoint("TOPLEFT", 3, -3)
+    headerFrame:SetPoint("TOPRIGHT", -3, -3)
     headerFrame:SetHeight(22)
-    CreateBorderFrame(headerFrame, 1)
-    headerFrame:SetBackdropColor(0.08, 0.10, 0.14, 0.90)
-    headerFrame:SetBackdropBorderColor(0.20, 0.23, 0.30, 0.65)
-
-    local accent = headerFrame:CreateTexture(nil, "OVERLAY")
-    accent:SetPoint("TOPLEFT", 1, -1)
-    accent:SetPoint("BOTTOMLEFT", 1, 1)
-    accent:SetWidth(2)
-    accent:SetColorTexture(0.96, 0.55, 0.73, 1.0)
+    CreateBorderFrame(headerFrame, 6, 1)
+    headerFrame:SetBackdropColor(0.11, 0.10, 0.09, 0.92)
+    headerFrame:SetBackdropBorderColor(0.56, 0.49, 0.38, 0.85)
+    AddBlizzardSheen(headerFrame, 0.22, 0.19, 0.14, 0.42)
 
     titleText = headerFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    titleText:SetPoint("LEFT", accent, "RIGHT", 4, 0)
+    titleText:SetPoint("LEFT", headerFrame, "LEFT", 5, 0)
     SetSafeFont(titleText, 9)
-    titleText:SetText("|cffF48CBAPBF|r")
+    titleText:SetText("|cffffd100PBF|r")
 
     counterText = headerFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     counterText:SetPoint("LEFT", titleText, "RIGHT", 4, 0)
@@ -369,11 +387,15 @@ local function BuildMainFrame()
     auraButton:RegisterForClicks("AnyUp", "AnyDown")
     auraButton:SetAttribute("useOnKeyDown", false)
     auraButton:SetSize(70, 17)
-    auraButton:SetPoint("LEFT", headerFrame, "LEFT", 62, 0)
+    auraButton:SetPoint("LEFT", headerFrame, "LEFT", 60, 0)
     auraButton:EnableMouseWheel(true)
-    CreateBorderFrame(auraButton, 1)
-    auraButton:SetBackdropColor(0.10, 0.35, 0.18, 0.92)
-    auraButton:SetBackdropBorderColor(0.20, 0.85, 0.42, 0.90)
+    CreateBorderFrame(auraButton, 6, 1)
+    auraButton:SetBackdropColor(0.08, 0.32, 0.16, 0.92)
+    auraButton:SetBackdropBorderColor(0.28, 0.78, 0.38, 0.90)
+    AddBlizzardSheen(auraButton, 0.22, 0.22, 0.22, 0.35)
+    auraButton:SetHighlightTexture(HIGHLIGHT_TEX, "ADD")
+    local auraHL = auraButton:GetHighlightTexture()
+    if auraHL then auraHL:SetAlpha(0.45) end
 
     local auraIcon = auraButton:CreateTexture(nil, "ARTWORK")
     auraIcon:SetSize(13, 13)
@@ -412,7 +434,7 @@ local function BuildMainFrame()
     auraButton:SetScript("OnEnter", function(self)
         if not currentAuraInfo then return end
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-        GameTooltip:AddLine(ns.T("AURA_TOOLTIP_TITLE"), 0.96, 0.55, 0.73)
+        GameTooltip:AddLine(ns.T("AURA_TOOLTIP_TITLE"), 1.0, 0.82, 0.0)
         local modeText = (currentAuraInfo.mode == "MANUAL") and ns.T("AURA_MODE_MANUAL") or ns.T("AURA_MODE_AUTO")
         GameTooltip:AddLine(ns.T("CFG_AURA_MODE") .. ": " .. modeText, 0.85, 0.88, 0.95)
         local myName = currentAuraInfo.activeKey and Data.GetAuraDisplayName(currentAuraInfo.activeKey) or ns.T("NONE_ACTIVE")
@@ -457,9 +479,13 @@ local function BuildMainFrame()
     rfButton:SetAttribute("useOnKeyDown", false)
     rfButton:SetSize(42, 17)
     rfButton:SetPoint("LEFT", auraButton, "RIGHT", 3, 0)
-    CreateBorderFrame(rfButton, 1)
-    rfButton:SetBackdropColor(0.10, 0.35, 0.18, 0.92)
-    rfButton:SetBackdropBorderColor(0.20, 0.85, 0.42, 0.90)
+    CreateBorderFrame(rfButton, 6, 1)
+    rfButton:SetBackdropColor(0.08, 0.32, 0.16, 0.92)
+    rfButton:SetBackdropBorderColor(0.28, 0.78, 0.38, 0.90)
+    AddBlizzardSheen(rfButton, 0.22, 0.22, 0.22, 0.35)
+    rfButton:SetHighlightTexture(HIGHLIGHT_TEX, "ADD")
+    local rfHL = rfButton:GetHighlightTexture()
+    if rfHL then rfHL:SetAlpha(0.45) end
 
     local rfIcon = rfButton:CreateTexture(nil, "ARTWORK")
     rfIcon:SetSize(13, 13)
@@ -490,7 +516,7 @@ local function BuildMainFrame()
     rfButton:SetScript("OnEnter", function(self)
         if not currentRFInfo then return end
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-        GameTooltip:AddLine(ns.T("RF_TOOLTIP_TITLE"), 0.96, 0.55, 0.73)
+        GameTooltip:AddLine(ns.T("RF_TOOLTIP_TITLE"), 1.0, 0.82, 0.0)
         if currentRFInfo.state == "MISSING" or currentRFInfo.state == "EXPIRING" then
             GameTooltip:AddLine(ns.T("RF_TOOLTIP_MISSING"), 1.0, 0.28, 0.28, true)
         else
@@ -540,9 +566,13 @@ local function BuildMainFrame()
     autoButton:SetAttribute("useOnKeyDown", false)
     autoButton:SetSize(32, 17)
     autoButton:SetPoint("RIGHT", lockBtn, "LEFT", -3, 0)
-    CreateBorderFrame(autoButton, 1)
-    autoButton:SetBackdropColor(0.16, 0.20, 0.30, 0.95)
-    autoButton:SetBackdropBorderColor(0.42, 0.68, 1.00, 0.85)
+    CreateBorderFrame(autoButton, 6, 1)
+    autoButton:SetBackdropColor(0.16, 0.14, 0.12, 0.95)
+    autoButton:SetBackdropBorderColor(0.66, 0.58, 0.42, 0.90)
+    AddBlizzardSheen(autoButton, 0.24, 0.22, 0.18, 0.38)
+    autoButton:SetHighlightTexture(HIGHLIGHT_TEX, "ADD")
+    local autoHL = autoButton:GetHighlightTexture()
+    if autoHL then autoHL:SetAlpha(0.45) end
     local autoLabel = autoButton:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     autoLabel:SetPoint("CENTER")
     SetSafeFont(autoLabel, 8)
@@ -584,8 +614,8 @@ local function BuildMainFrame()
 
     -- Grid Container
     gridContainer = CreateFrame("Frame", nil, mainFrame)
-    gridContainer:SetPoint("TOPLEFT", headerFrame, "BOTTOMLEFT", 3, -3)
-    gridContainer:SetPoint("BOTTOMRIGHT", mainFrame, "BOTTOMRIGHT", -3, 3)
+    gridContainer:SetPoint("TOPLEFT", headerFrame, "BOTTOMLEFT", 2, -2)
+    gridContainer:SetPoint("BOTTOMRIGHT", mainFrame, "BOTTOMRIGHT", -5, 5)
 
     for i = 1, MAX_TILES do
         tiles[i] = CreateTile(i)
@@ -778,7 +808,7 @@ function BuffGrid:Refresh()
             btn.entry = e
             local cMeta = Data.CLASS_META[e.classFile]
             local cc = cMeta and cMeta.color or { 0.7, 0.7, 0.7 }
-            btn.classBar:SetColorTexture(cc[1], cc[2], cc[3], 1.0)
+            btn.classBar:SetVertexColor(cc[1], cc[2], cc[3], 1.0)
 
             local palette = STATE_COLORS[e.state] or STATE_COLORS.NO_KNOWN
             btn:SetBackdropColor(unpack(palette.bg))
@@ -956,16 +986,16 @@ function BuffGrid:Refresh()
 
     if not inCombat then
         local count = math.min(#displayEntries, MAX_TILES)
-        local minHeaderWidth = (currentRFInfo and currentRFInfo.visible) and 278 or 232
+        local minHeaderWidth = (currentRFInfo and currentRFInfo.visible) and 284 or 238
         if count == 0 then
-            mainFrame:SetSize(minHeaderWidth, 24)
+            mainFrame:SetSize(minHeaderWidth, 28)
             gridContainer:SetShown(false)
         else
             local usedCols = math.max(1, math.min(cols, count))
             local rows = math.max(1, math.ceil(count / cols))
-            local gridWidth = usedCols * tileSize + math.max(0, usedCols - 1) * spacing + 8
+            local gridWidth = usedCols * tileSize + math.max(0, usedCols - 1) * spacing + 10
             local finalWidth = math.max(minHeaderWidth, gridWidth)
-            local finalHeight = collapsed and 24 or (24 + 6 + rows * tileSize + math.max(0, rows - 1) * spacing)
+            local finalHeight = collapsed and 28 or (27 + rows * tileSize + math.max(0, rows - 1) * spacing + 5)
             mainFrame:SetSize(finalWidth, finalHeight)
             gridContainer:SetShown(not collapsed)
         end
@@ -1020,7 +1050,7 @@ function BuffGrid:InitMinimapButton()
 
     btn:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        GameTooltip:AddLine(ns.T("ADDON_TITLE"), 0.96, 0.55, 0.73)
+        GameTooltip:AddLine(ns.T("ADDON_TITLE"), 1.0, 0.82, 0.0)
         GameTooltip:AddLine(ns.T("MINIMAP_LINE1"), 1, 1, 1)
         GameTooltip:AddLine(ns.T("MINIMAP_LINE2"), 0.85, 0.85, 0.85)
         GameTooltip:AddLine(ns.T("MINIMAP_LINE3"), 0.70, 0.70, 0.70)

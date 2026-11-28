@@ -4,7 +4,10 @@ local ConfigFrame = {}
 ns.ConfigFrame = ConfigFrame
 
 local Data = ns.Data
-local WHITE = Data.WHITE
+local TOOLTIP_BG = "Interface\\Tooltips\\UI-Tooltip-Background"
+local TOOLTIP_BORDER = "Interface\\Tooltips\\UI-Tooltip-Border"
+local STATUSBAR_TEX = "Interface\\TargetingFrame\\UI-StatusBar"
+local HIGHLIGHT_TEX = "Interface\\Buttons\\ButtonHilight-Square"
 
 local frame = nil
 local blizzPanel = nil
@@ -13,58 +16,76 @@ local refreshCallbacks = {}
 
 local PRIORITY_CHOICES = { "KINGS", "WISDOM", "MIGHT", "SALVATION", "LIGHT", "SANCTUARY", "NONE" }
 
-local function StylePanel(f, bgR, bgG, bgB, bgA, brR, brG, brB, brA)
+local function StylePanel(f, bgR, bgG, bgB, bgA, brR, brG, brB, brA, edgeSize, inset)
+    local pad = inset or 2
     f:SetBackdrop({
-        bgFile = WHITE,
-        edgeFile = WHITE,
-        edgeSize = 1,
-        insets = { left = 0, right = 0, top = 0, bottom = 0 },
+        bgFile = TOOLTIP_BG,
+        edgeFile = TOOLTIP_BORDER,
+        tile = true,
+        tileSize = 16,
+        edgeSize = edgeSize or 10,
+        insets = { left = pad, right = pad, top = pad, bottom = pad },
     })
-    f:SetBackdropColor(bgR or 0.08, bgG or 0.10, bgB or 0.14, bgA or 0.96)
-    f:SetBackdropBorderColor(brR or 0.25, brG or 0.28, brB or 0.36, brA or 0.85)
+    f:SetBackdropColor(bgR or 0.08, bgG or 0.08, bgB or 0.09, bgA or 0.94)
+    f:SetBackdropBorderColor(brR or 0.64, brG or 0.56, brB or 0.42, brA or 0.90)
+end
+
+local function AddBlizzardSheen(f, r, g, b, a)
+    local tex = f:CreateTexture(nil, "BACKGROUND", nil, 1)
+    tex:SetTexture(STATUSBAR_TEX)
+    tex:SetPoint("TOPLEFT", 2, -2)
+    tex:SetPoint("BOTTOMRIGHT", -2, 2)
+    tex:SetVertexColor(r or 0.24, g or 0.20, b or 0.15, a or 0.35)
+    return tex
+end
+
+local function MakePanelButton(parent, w, h, text, onClick)
+    local btn = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    btn:SetSize(w, h)
+    btn:SetNormalFontObject("GameFontNormalSmall")
+    btn:SetText(text or " ")
+    local fs = btn:GetFontString() or btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    btn.label = fs
+    btn:SetScript("OnClick", onClick)
+    return btn
 end
 
 local function MakeButton(parent, w, h, text, onClick)
     local btn = CreateFrame("Button", nil, parent, "BackdropTemplate")
     btn:SetSize(w, h)
-    StylePanel(btn, 0.14, 0.17, 0.24, 0.95, 0.32, 0.38, 0.50, 0.90)
-    local fs = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    StylePanel(btn, 0.16, 0.13, 0.10, 0.94, 0.64, 0.56, 0.40, 0.92, 8, 2)
+    AddBlizzardSheen(btn, 0.26, 0.20, 0.14, 0.40)
+    btn:SetHighlightTexture(HIGHLIGHT_TEX, "ADD")
+    local hl = btn:GetHighlightTexture()
+    if hl then hl:SetAlpha(0.45) end
+    local fs = btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     fs:SetPoint("CENTER")
     fs:SetText(text or "")
     btn.label = fs
     btn:SetScript("OnClick", onClick)
     btn:SetScript("OnEnter", function(self)
-        self:SetBackdropBorderColor(0.96, 0.55, 0.73, 1.0)
+        self:SetBackdropBorderColor(1.0, 0.82, 0.0, 1.0)
     end)
     btn:SetScript("OnLeave", function(self)
-        self:SetBackdropBorderColor(0.32, 0.38, 0.50, 0.90)
+        self:SetBackdropBorderColor(0.64, 0.56, 0.40, 0.92)
     end)
     return btn
 end
 
 local function MakeCheckBox(parent, labelKey, getFn, setFn)
-    local cb = CreateFrame("CheckButton", nil, parent)
-    cb:SetSize(20, 20)
+    local cb = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
+    cb:SetSize(22, 22)
 
-    local box = CreateFrame("Frame", nil, cb, "BackdropTemplate")
-    box:SetSize(16, 16)
-    box:SetPoint("LEFT", 0, 0)
-    StylePanel(box, 0.12, 0.14, 0.20, 1.0, 0.35, 0.40, 0.52, 0.9)
-
-    local tick = box:CreateTexture(nil, "OVERLAY")
-    tick:SetSize(10, 10)
-    tick:SetPoint("CENTER")
-    tick:SetColorTexture(0.96, 0.55, 0.73, 1.0)
-
-    local fs = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    fs:SetPoint("LEFT", box, "RIGHT", 8, 0)
+    local fs = cb.Text or cb.text or cb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fs:SetFontObject("GameFontHighlightSmall")
+    fs:ClearAllPoints()
+    fs:SetPoint("LEFT", cb, "RIGHT", 4, 0)
     fs:SetText(ns.T(labelKey))
     cb.label = fs
 
     local function Sync()
         local checked = getFn() and true or false
-        tick:SetShown(checked)
-        box:SetBackdropBorderColor(checked and 0.96 or 0.35, checked and 0.55 or 0.40, checked and 0.73 or 0.52, 1.0)
+        cb:SetChecked(checked)
         fs:SetText(ns.T(labelKey))
     end
 
@@ -83,10 +104,10 @@ local function MakeSlider(parent, labelKey, minVal, maxVal, step, isFloat, getFn
     local holder = CreateFrame("Frame", nil, parent)
     holder:SetSize(240, 42)
 
-    local title = holder:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local title = holder:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     title:SetPoint("TOPLEFT", 0, 0)
 
-    local valText = holder:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    local valText = holder:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     valText:SetPoint("TOPRIGHT", 0, 0)
 
     local slider = CreateFrame("Slider", nil, holder, "BackdropTemplate")
@@ -97,11 +118,11 @@ local function MakeSlider(parent, labelKey, minVal, maxVal, step, isFloat, getFn
     slider:SetMinMaxValues(minVal, maxVal)
     slider:SetValueStep(step)
     slider:SetObeyStepOnDrag(true)
-    StylePanel(slider, 0.10, 0.12, 0.16, 1.0, 0.28, 0.32, 0.42, 0.9)
+    StylePanel(slider, 0.09, 0.08, 0.07, 0.95, 0.58, 0.50, 0.36, 0.90, 6, 2)
 
     local thumb = slider:CreateTexture(nil, "OVERLAY")
-    thumb:SetSize(12, 14)
-    thumb:SetColorTexture(0.96, 0.55, 0.73, 1.0)
+    thumb:SetSize(24, 24)
+    thumb:SetTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
     slider:SetThumbTexture(thumb)
 
     local ignoreChange = false
@@ -161,7 +182,7 @@ local function BuildPrioritiesTab(panel)
         row:SetPoint("TOPLEFT", 12, startY - (idx - 1) * 34)
         row:SetPoint("TOPRIGHT", -12, startY - (idx - 1) * 34)
         row:SetHeight(30)
-        StylePanel(row, 0.11, 0.13, 0.19, 0.92, 0.22, 0.25, 0.34, 0.70)
+        StylePanel(row, 0.12, 0.11, 0.10, 0.90, 0.48, 0.42, 0.32, 0.78, 8, 2)
 
         local cMeta = Data.CLASS_META[classFile]
         local cIcon = row:CreateTexture(nil, "ARTWORK")
@@ -202,7 +223,7 @@ local function BuildPrioritiesTab(panel)
             row.pills[slot] = pill
 
             if slot < 3 then
-                local swapBtn = MakeButton(row, 22, 22, "<>", function()
+                local swapBtn = MakePanelButton(row, 24, 22, "<>", function()
                     local list = PaladinBuffsForeverDB.priorities[classFile]
                     list[slot], list[slot + 1] = list[slot + 1], list[slot]
                     ConfigFrame:RefreshValues()
@@ -216,11 +237,11 @@ local function BuildPrioritiesTab(panel)
         rows[classFile].classLabel = cName
     end
 
-    local resetBtn = MakeButton(panel, 170, 26, "", function()
+    local resetBtn = MakePanelButton(panel, 170, 24, "", function()
         PaladinBuffsForeverDB.priorities = Data.CopyDefaultPriorities()
         ConfigFrame:RefreshValues()
         if ns.BuffGrid then ns.BuffGrid:Refresh() end
-        print("|cffF48CBAPBF:|r " .. ns.T("CFG_DEFAULTS_RESTORED"))
+        print("|cffffd100PBF:|r " .. ns.T("CFG_DEFAULTS_RESTORED"))
     end)
     resetBtn:SetPoint("BOTTOMRIGHT", -12, 10)
 
@@ -273,10 +294,10 @@ local function BuildUITab(panel)
     sRefresh:SetPoint("TOPLEFT", 300, -70)
 
     -- Sort Mode Cycle Button
-    local sortLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local sortLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     sortLabel:SetPoint("TOPLEFT", 16, -132)
 
-    local sortBtn = MakeButton(panel, 220, 24, "", function()
+    local sortBtn = MakePanelButton(panel, 220, 24, "", function()
         local order = { "NEEDS_FIRST", "CLASS", "GROUP" }
         PaladinBuffsForeverDB.settings.sortMode = CycleValue(order, PaladinBuffsForeverDB.settings.sortMode)
         ConfigFrame:RefreshValues()
@@ -319,10 +340,10 @@ local function BuildUITab(panel)
 end
 
 local function BuildAuraTab(panel)
-    local modeLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local modeLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     modeLabel:SetPoint("TOPLEFT", 16, -14)
 
-    local modeBtn = MakeButton(panel, 250, 22, "", function()
+    local modeBtn = MakePanelButton(panel, 250, 22, "", function()
         local cur = PaladinBuffsForeverDB.settings.auraMode or "AUTO"
         PaladinBuffsForeverDB.settings.auraMode = (cur == "AUTO") and "MANUAL" or "AUTO"
         ConfigFrame:RefreshValues()
@@ -330,7 +351,7 @@ local function BuildAuraTab(panel)
     end)
     modeBtn:SetPoint("LEFT", modeLabel, "RIGHT", 10, 0)
 
-    local resetAuraBtn = MakeButton(panel, 115, 22, "", function()
+    local resetAuraBtn = MakePanelButton(panel, 115, 22, "", function()
         PaladinBuffsForeverDB.auraPriorities = Data.CopyDefaultAuraPriorities()
         PaladinBuffsForeverDB.settings.auraMode = "AUTO"
         ConfigFrame:RefreshValues()
@@ -356,7 +377,7 @@ local function BuildAuraTab(panel)
         row:SetPoint("TOPLEFT", 2, -26 - (slot - 1) * 28)
         row:SetPoint("TOPRIGHT", -2, -26 - (slot - 1) * 28)
         row:SetHeight(24)
-        StylePanel(row, 0.11, 0.13, 0.19, 0.92, 0.22, 0.25, 0.34, 0.70)
+        StylePanel(row, 0.12, 0.11, 0.10, 0.90, 0.48, 0.42, 0.32, 0.78, 8, 2)
 
         local slotNum = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         slotNum:SetPoint("LEFT", 8, 0)
@@ -457,10 +478,10 @@ local function BuildAuraTab(panel)
         function(v) PaladinBuffsForeverDB.settings.reprioritizeOnHigherDrop = v end)
     cbReprio:SetPoint("TOPLEFT", 16, -300)
 
-    local rfLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local rfLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     rfLabel:SetPoint("TOPLEFT", 16, -326)
 
-    local rfModeBtn = MakeButton(panel, 225, 22, "", function()
+    local rfModeBtn = MakePanelButton(panel, 225, 22, "", function()
         local order = { "AUTO", "ALWAYS", "OFF" }
         PaladinBuffsForeverDB.settings.rfMode = CycleValue(order, PaladinBuffsForeverDB.settings.rfMode or "AUTO")
         ConfigFrame:RefreshValues()
@@ -468,10 +489,10 @@ local function BuildAuraTab(panel)
     end)
     rfModeBtn:SetPoint("LEFT", rfLabel, "RIGHT", 10, 0)
 
-    local langLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local langLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     langLabel:SetPoint("TOPLEFT", 16, -358)
 
-    local langBtn = MakeButton(panel, 160, 22, "", function()
+    local langBtn = MakePanelButton(panel, 160, 22, "", function()
         local cur = ns.GetLanguage()
         PaladinBuffsForeverDB.settings.language = (cur == "es") and "en" or "es"
         ConfigFrame:RefreshValues()
@@ -511,13 +532,13 @@ local function BuildAuraTab(panel)
             if b then
                 b.label:SetText(Data.GetAuraDisplayName(auraKey))
                 if auraKey == selected then
-                    b:SetBackdropColor(0.18, 0.28, 0.24, 1.0)
-                    b:SetBackdropBorderColor(0.24, 0.90, 0.50, 1.0)
+                    b:SetBackdropColor(0.10, 0.30, 0.16, 1.0)
+                    b:SetBackdropBorderColor(0.30, 0.85, 0.42, 1.0)
                     b.label:SetTextColor(0.60, 1.0, 0.72)
                 else
-                    b:SetBackdropColor(0.14, 0.17, 0.24, 0.95)
-                    b:SetBackdropBorderColor(0.32, 0.38, 0.50, 0.90)
-                    b.label:SetTextColor(0.90, 0.92, 0.96)
+                    b:SetBackdropColor(0.16, 0.13, 0.10, 0.94)
+                    b:SetBackdropBorderColor(0.58, 0.50, 0.36, 0.90)
+                    b.label:SetTextColor(0.92, 0.90, 0.84)
                 end
             end
         end
@@ -537,11 +558,13 @@ local function BuildTabbedUI(container, topOffset)
         for i = 1, 3 do
             localTabPanels[i]:SetShown(i == idx)
             if i == idx then
-                localTabButtons[i]:SetBackdropColor(0.22, 0.16, 0.24, 1.0)
-                localTabButtons[i]:SetBackdropBorderColor(0.96, 0.55, 0.73, 1.0)
+                localTabButtons[i]:SetBackdropColor(0.34, 0.20, 0.10, 1.0)
+                localTabButtons[i]:SetBackdropBorderColor(1.0, 0.82, 0.0, 1.0)
+                localTabButtons[i].label:SetTextColor(1.0, 0.86, 0.20)
             else
-                localTabButtons[i]:SetBackdropColor(0.12, 0.14, 0.20, 0.92)
-                localTabButtons[i]:SetBackdropBorderColor(0.28, 0.32, 0.42, 0.80)
+                localTabButtons[i]:SetBackdropColor(0.14, 0.12, 0.10, 0.92)
+                localTabButtons[i]:SetBackdropBorderColor(0.52, 0.45, 0.34, 0.85)
+                localTabButtons[i].label:SetTextColor(0.84, 0.80, 0.70)
             end
         end
     end
@@ -558,7 +581,7 @@ local function BuildTabbedUI(container, topOffset)
         local panel = CreateFrame("Frame", nil, container, "BackdropTemplate")
         panel:SetPoint("TOPLEFT", 14, topOffset - 32)
         panel:SetPoint("BOTTOMRIGHT", -14, 14)
-        StylePanel(panel, 0.08, 0.10, 0.14, 0.95, 0.22, 0.26, 0.34, 0.80)
+        StylePanel(panel, 0.07, 0.07, 0.08, 0.94, 0.58, 0.50, 0.36, 0.88, 10, 2)
         localTabPanels[i] = panel
     end
 
@@ -586,34 +609,37 @@ local function BuildConfigFrame()
     frame:EnableMouse(true)
     frame:SetMovable(true)
     frame:RegisterForDrag("LeftButton")
-    StylePanel(frame, 0.06, 0.07, 0.10, 0.97, 0.96, 0.55, 0.73, 0.65)
+    StylePanel(frame, 0.05, 0.05, 0.06, 0.95, 0.78, 0.68, 0.46, 0.95, 14, 3)
     frame:SetScript("OnDragStart", frame.StartMoving)
     frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
     tinsert(UISpecialFrames, "PaladinBuffsForeverConfigFrame")
 
     local header = CreateFrame("Frame", nil, frame, "BackdropTemplate")
-    header:SetPoint("TOPLEFT", 1, -1)
-    header:SetPoint("TOPRIGHT", -1, -1)
-    header:SetHeight(34)
-    StylePanel(header, 0.10, 0.12, 0.18, 0.98, 0.24, 0.28, 0.36, 0.75)
+    header:SetPoint("TOPLEFT", 4, -4)
+    header:SetPoint("TOPRIGHT", -4, -4)
+    header:SetHeight(32)
+    StylePanel(header, 0.16, 0.12, 0.09, 0.96, 0.64, 0.54, 0.38, 0.90, 8, 2)
+    AddBlizzardSheen(header, 0.28, 0.18, 0.12, 0.45)
 
     local title = header:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    title:SetPoint("LEFT", 14, 0)
-    title:SetTextColor(0.96, 0.55, 0.73)
+    title:SetPoint("LEFT", 12, 0)
+    title:SetTextColor(1.0, 0.82, 0.0)
     frame.titleText = title
 
-    local closeBtn = MakeButton(header, 24, 22, "X", function()
+    local closeBtn = CreateFrame("Button", nil, header, "UIPanelCloseButton")
+    closeBtn:SetSize(26, 26)
+    closeBtn:SetPoint("RIGHT", -3, 0)
+    closeBtn:SetScript("OnClick", function()
         frame:Hide()
     end)
-    closeBtn:SetPoint("RIGHT", -8, 0)
 
-    local quickLangBtn = MakeButton(header, 76, 22, "", function()
+    local quickLangBtn = MakePanelButton(header, 76, 20, "", function()
         local cur = ns.GetLanguage()
         PaladinBuffsForeverDB.settings.language = (cur == "es") and "en" or "es"
         ConfigFrame:RefreshValues()
         if ns.BuffGrid then ns.BuffGrid:Refresh() end
     end)
-    quickLangBtn:SetPoint("RIGHT", closeBtn, "LEFT", -6, 0)
+    quickLangBtn:SetPoint("RIGHT", closeBtn, "LEFT", -4, 0)
 
     BuildTabbedUI(frame, -44)
 
@@ -634,9 +660,9 @@ function ConfigFrame:RegisterBlizzardOptions()
 
     local headerTitle = blizzPanel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     headerTitle:SetPoint("TOPLEFT", 16, -12)
-    headerTitle:SetTextColor(0.96, 0.55, 0.73)
+    headerTitle:SetTextColor(1.0, 0.82, 0.0)
 
-    local blizzLangBtn = MakeButton(blizzPanel, 90, 22, "", function()
+    local blizzLangBtn = MakePanelButton(blizzPanel, 96, 22, "", function()
         local cur = ns.GetLanguage()
         PaladinBuffsForeverDB.settings.language = (cur == "es") and "en" or "es"
         ConfigFrame:RefreshValues()
@@ -647,7 +673,7 @@ function ConfigFrame:RegisterBlizzardOptions()
     local bodyWrap = CreateFrame("Frame", nil, blizzPanel, "BackdropTemplate")
     bodyWrap:SetPoint("TOPLEFT", 4, -38)
     bodyWrap:SetPoint("BOTTOMRIGHT", -4, 4)
-    StylePanel(bodyWrap, 0.06, 0.07, 0.10, 0.92, 0.96, 0.55, 0.73, 0.45)
+    StylePanel(bodyWrap, 0.05, 0.05, 0.06, 0.90, 0.64, 0.56, 0.40, 0.85, 10, 2)
 
     BuildTabbedUI(bodyWrap, -12)
 
