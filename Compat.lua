@@ -33,6 +33,18 @@ local function ValidSpellInput(spell)
     return false
 end
 
+function API.GetItemCount(itemID)
+    if type(itemID) ~= "number" or itemID <= 0 then return 0 end
+    if C_Item and C_Item.GetItemCount then
+        local ok, count = pcall(C_Item.GetItemCount, itemID)
+        if ok then return API.CleanNumber(count, 0) end
+    elseif _G.GetItemCount then
+        local ok, count = pcall(_G.GetItemCount, itemID)
+        if ok then return API.CleanNumber(count, 0) end
+    end
+    return 0
+end
+
 function API.GetSpellInfo(spell)
     if not ValidSpellInput(spell) then return nil end
     if C_Spell and C_Spell.GetSpellInfo then

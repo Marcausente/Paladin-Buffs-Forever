@@ -106,8 +106,10 @@ L.es = {
 
     CFG_PREF_AURA = "Aura preferida",
     CFG_AURA_WARN_OTHER = "Marcar en rojo si el aura es de otro paladín",
-    CFG_LEFT_PREFER_GREATER = "Preferir Bendición Mayor en clic izquierdo (si se conoce)",
+    CFG_AUTO_GREATER_RAID = "Bendición Mayor automática en Banda (si tienes Símbolos)",
+    CFG_LEFT_PREFER_GREATER = "Preferir Bendición Mayor siempre en clic izq.",
     CFG_REPRIORITIZE_DROP = "Re-priorizar si cae un bufo superior puesto por otro",
+    SYMBOLS_REMAINING = "Símbolos de Reyes: %d",
     CFG_LANGUAGE = "Idioma / Language",
     LANG_ES = "Español",
     LANG_EN = "English",
@@ -218,8 +220,10 @@ L.en = {
 
     CFG_PREF_AURA = "Preferred Aura",
     CFG_AURA_WARN_OTHER = "Show red warning if aura belongs to another Paladin",
-    CFG_LEFT_PREFER_GREATER = "Prefer Greater Blessing on Left-click (when known)",
+    CFG_AUTO_GREATER_RAID = "Auto Greater Blessing in Raid (if you have Symbols)",
+    CFG_LEFT_PREFER_GREATER = "Always prefer Greater Blessing on Left-click",
     CFG_REPRIORITIZE_DROP = "Re-prioritize if a higher priority buff from another Paladin drops",
+    SYMBOLS_REMAINING = "Symbols of Kings: %d",
     CFG_LANGUAGE = "Language / Idioma",
     LANG_ES = "Español",
     LANG_EN = "English",

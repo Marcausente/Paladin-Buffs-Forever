@@ -10,6 +10,7 @@ local DEFAULTS = {
         language = "en",
         preferredAura = "ANY",
         warnOtherAura = true,
+        autoGreaterInRaid = true,
         preferGreaterOnLeft = false,
         reprioritizeOnHigherDrop = true,
         refreshMinutes = 5,
@@ -171,6 +172,7 @@ eventFrame:RegisterEvent("UNIT_SPELLCAST_SENT")
 eventFrame:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
 eventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
 eventFrame:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
+eventFrame:RegisterEvent("BAG_UPDATE_DELAYED")
 
 eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
     if event == "ADDON_LOADED" and arg1 == addonName then
@@ -189,7 +191,7 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
     elseif event == "SPELLS_CHANGED" then
         Scanner:ScanKnownSpells()
         QueueRefresh(0.2)
-    elseif event == "GROUP_ROSTER_UPDATE" or event == "UNIT_CONNECTION" or event == "UPDATE_SHAPESHIFT_FORM" then
+    elseif event == "GROUP_ROSTER_UPDATE" or event == "UNIT_CONNECTION" or event == "UPDATE_SHAPESHIFT_FORM" or event == "BAG_UPDATE_DELAYED" then
         QueueRefresh(0.15)
     elseif event == "UNIT_AURA" or event == "UNIT_FLAGS" then
         if type(arg1) == "string" and (arg1 == "player" or arg1:match("^party") or arg1:match("^raid")) then

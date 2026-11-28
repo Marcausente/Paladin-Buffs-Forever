@@ -121,6 +121,12 @@ function Scanner:GetBuffIcon(buffKey, useGreater)
     return "Interface\\Icons\\INV_Misc_QuestionMark"
 end
 
+local SYMBOL_OF_KINGS_ID = 21177
+
+function Scanner:GetSymbolCount()
+    return API.GetItemCount(SYMBOL_OF_KINGS_ID)
+end
+
 function Scanner:CanCastBuff(buffKey)
     return (self.knownNormal[buffKey] ~= nil) or (self.knownGreater[buffKey] ~= nil)
 end
@@ -129,17 +135,22 @@ function Scanner:GetCastSpells(buffKey)
     local norm = self.knownNormal[buffKey]
     local great = self.knownGreater[buffKey]
     local db = PaladinBuffsForeverDB
-    local preferGreater = db and db.settings and db.settings.preferGreaterOnLeft
+    local settings = db and db.settings
+    local preferGreater = settings and settings.preferGreaterOnLeft
+    local autoGreaterRaid = settings and settings.autoGreaterInRaid and IsInRaid()
+    local hasReagent = self:GetSymbolCount() > 0
+
+    local useGreater = (preferGreater or autoGreaterRaid) and great and (hasReagent or not norm)
 
     local leftSpell, rightSpell, leftIcon
-    if preferGreater and great then
+    if useGreater then
         leftSpell = great.name
         leftIcon = great.icon
         rightSpell = norm and norm.name or great.name
     else
         leftSpell = norm and norm.name or (great and great.name)
         leftIcon = (norm and norm.icon) or (great and great.icon)
-        rightSpell = great and great.name or (norm and norm.name)
+        rightSpell = (great and hasReagent) and great.name or (norm and norm.name)
     end
     return leftSpell, rightSpell, leftIcon
 end
@@ -150,8 +161,10 @@ function Scanner:NoteCastIntent(unit, spellName)
     local info = self.spellLookup[spellName]
     if not info then return end
     if info.kind == "BUFF" then
+        local _, targetClass = UnitClass(unit)
         pendingCast = {
             unitKey = UnitMemoryKey(unit),
+            targetClass = API.CleanString(targetClass),
             buffKey = info.key,
             isGreater = info.isGreater,
             at = GetTime(),
@@ -181,8 +194,10 @@ function Scanner:OnSpellCastSent(unit, targetName, spellID)
         if cleanTarget and cleanTarget ~= "" then
             local matchedUnit = self:FindGroupUnitByName(cleanTarget)
             if matchedUnit then
+                local matchedClass = select(2, UnitClass(matchedUnit))
                 pendingCast = {
                     unitKey = UnitMemoryKey(matchedUnit),
+                    targetClass = API.CleanString(matchedClass),
                     buffKey = info.key,
                     isGreater = info.isGreater,
                     at = GetTime(),
@@ -208,22 +223,50 @@ function Scanner:OnSpellCastSucceeded(unit, spellID)
     end
 
     if (info.kind == "BUFF" or info.kind == "SHORT") and pendingCast and (GetTime() - pendingCast.at) <= 8 then
-        local uKey = pendingCast.unitKey
+        local targetKeys = { pendingCast.unitKey }
+        local targetClass = pendingCast.targetClass
         pendingCast = nil
-        buffMemory[uKey] = buffMemory[uKey] or {}
-        -- A paladin can only maintain ONE blessing per target at a time
-        for k, mem in pairs(buffMemory[uKey]) do
-            if mem.byPlayer then
-                buffMemory[uKey][k] = nil
+
+        -- Greater Blessings apply to every group/raid member of the target's class
+        if info.kind == "BUFF" and info.isGreater and targetClass then
+            local seen = { [targetKeys[1]] = true }
+            local function CollectIfClass(u)
+                if API.UnitExists(u) and not API.UnitIsDeadOrGhost(u) and API.UnitIsConnected(u) then
+                    local _, cFile = UnitClass(u)
+                    if API.CleanString(cFile) == targetClass then
+                        local k = UnitMemoryKey(u)
+                        if not seen[k] then
+                            seen[k] = true
+                            targetKeys[#targetKeys + 1] = k
+                        end
+                    end
+                end
+            end
+            if IsInRaid() then
+                for i = 1, GetNumGroupMembers() do CollectIfClass("raid" .. i) end
+            elseif IsInGroup() then
+                CollectIfClass("player")
+                for i = 1, GetNumSubgroupMembers() do CollectIfClass("party" .. i) end
             end
         end
-        if info.kind == "BUFF" then
-            buffMemory[uKey][info.key] = {
-                exp = GetTime() + BLESSING_DURATION,
-                dur = BLESSING_DURATION,
-                byPlayer = true,
-                isGreater = info.isGreater,
-            }
+
+        local now = GetTime()
+        for _, uKey in ipairs(targetKeys) do
+            buffMemory[uKey] = buffMemory[uKey] or {}
+            -- A paladin can only maintain ONE blessing per target at a time
+            for k, mem in pairs(buffMemory[uKey]) do
+                if mem.byPlayer then
+                    buffMemory[uKey][k] = nil
+                end
+            end
+            if info.kind == "BUFF" then
+                buffMemory[uKey][info.key] = {
+                    exp = now + BLESSING_DURATION,
+                    dur = BLESSING_DURATION,
+                    byPlayer = true,
+                    isGreater = info.isGreater,
+                }
+            end
         end
     end
 end

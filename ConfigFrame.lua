@@ -352,20 +352,25 @@ local function BuildAuraTab(panel)
     local cbWarnOther = MakeCheckBox(panel, "CFG_AURA_WARN_OTHER",
         function() return PaladinBuffsForeverDB.settings.warnOtherAura end,
         function(v) PaladinBuffsForeverDB.settings.warnOtherAura = v end)
-    cbWarnOther:SetPoint("TOPLEFT", 16, -214)
+    cbWarnOther:SetPoint("TOPLEFT", 16, -212)
+
+    local cbAutoGreaterRaid = MakeCheckBox(panel, "CFG_AUTO_GREATER_RAID",
+        function() return PaladinBuffsForeverDB.settings.autoGreaterInRaid end,
+        function(v) PaladinBuffsForeverDB.settings.autoGreaterInRaid = v end)
+    cbAutoGreaterRaid:SetPoint("TOPLEFT", 16, -240)
 
     local cbGreater = MakeCheckBox(panel, "CFG_LEFT_PREFER_GREATER",
         function() return PaladinBuffsForeverDB.settings.preferGreaterOnLeft end,
         function(v) PaladinBuffsForeverDB.settings.preferGreaterOnLeft = v end)
-    cbGreater:SetPoint("TOPLEFT", 16, -246)
+    cbGreater:SetPoint("TOPLEFT", 16, -268)
 
     local cbReprio = MakeCheckBox(panel, "CFG_REPRIORITIZE_DROP",
         function() return PaladinBuffsForeverDB.settings.reprioritizeOnHigherDrop end,
         function(v) PaladinBuffsForeverDB.settings.reprioritizeOnHigherDrop = v end)
-    cbReprio:SetPoint("TOPLEFT", 16, -278)
+    cbReprio:SetPoint("TOPLEFT", 16, -296)
 
     local langLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    langLabel:SetPoint("TOPLEFT", 16, -322)
+    langLabel:SetPoint("TOPLEFT", 16, -336)
 
     local langBtn = MakeButton(panel, 160, 24, "", function()
         local cur = ns.GetLanguage()

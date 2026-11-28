@@ -475,6 +475,10 @@ local function BuildMainFrame()
         else
             GameTooltip:AddLine(ns.T("AUTO_NONE"), 0.45, 0.90, 0.55)
         end
+        if next(Scanner.knownGreater) then
+            local sym = Scanner:GetSymbolCount()
+            GameTooltip:AddLine(ns.T("SYMBOLS_REMAINING", sym), sym > 0 and 0.80 or 1.0, sym > 0 and 0.85 or 0.35, sym > 0 and 0.95 or 0.35)
+        end
         GameTooltip:Show()
     end)
     autoButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
