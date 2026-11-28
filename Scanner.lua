@@ -361,7 +361,7 @@ function Scanner:ScanUnitBlessings(unit)
     local active = {}
     local uKey = UnitMemoryKey(unit)
     local now = GetTime()
-    local sawRestricted = API.IsAurasRestricted(unit)
+    local sawRestricted = API.IsAurasRestricted(unit, true)
 
     for i = 1, 64 do
         local aura = API.GetHelpfulAuraByIndex(unit, i)
@@ -465,7 +465,7 @@ function Scanner:ScanPlayerAura()
     local priorities = (db and db.auraPriorities) or Data.DEFAULT_AURA_PRIORITIES
 
     local myName = API.UnitFullName("player") or ""
-    local sawRestricted = API.IsAurasRestricted("player")
+    local sawRestricted = API.IsAurasRestricted("player", true)
     local barAuraKey = nil
     local barSpellID = API.GetActiveShapeshiftSpellID()
     if barSpellID then
@@ -777,7 +777,7 @@ function Scanner:ScanPlayerRF()
     local threshold = ((settings and settings.refreshMinutes) or 5) * 60
 
     local now = GetTime()
-    local sawRestricted = API.IsAurasRestricted("player")
+    local sawRestricted = API.IsAurasRestricted("player", true)
     local hasRF, rfRemaining = false, nil
     local hasSealOfFury = false
 

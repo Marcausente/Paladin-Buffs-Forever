@@ -12,11 +12,21 @@ local MAX_TILES = 40
 local unpack = _G.unpack or table.unpack
 
 local function SetSafeFont(fs, size)
+    if fs._pbfFontSize == size then return end
+    fs._pbfFontSize = size
     local fontPath = fs:GetFont()
     if not fontPath then
         fontPath = _G.STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
     end
     fs:SetFont(fontPath, size, "OUTLINE")
+end
+
+local function SetAttrIfChanged(btn, key, val)
+    if btn._pbfAttrs == nil then btn._pbfAttrs = {} end
+    if btn._pbfAttrs[key] ~= val then
+        btn._pbfAttrs[key] = val
+        btn:SetAttribute(key, val)
+    end
 end
 
 local mainFrame = nil
@@ -596,15 +606,18 @@ local function BuildMainFrame()
         end
 
         local fadeEnabled = PaladinBuffsForeverDB and PaladinBuffsForeverDB.settings and PaladinBuffsForeverDB.settings.fadeWhenAllGreen
-        local hovered = mainFrame:IsMouseOver()
-        local targetAlpha = (fadeEnabled and allGreenState and not hovered) and 0.25 or 1.0
-        if math.abs(currentAlpha - targetAlpha) > 0.01 then
-            local step = math.min(1, elapsed * 6.0)
-            currentAlpha = currentAlpha + (targetAlpha - currentAlpha) * step
-            mainFrame:SetAlpha(currentAlpha)
-        elseif currentAlpha ~= targetAlpha then
-            currentAlpha = targetAlpha
-            mainFrame:SetAlpha(currentAlpha)
+        local wantFade = fadeEnabled and allGreenState
+        if wantFade or currentAlpha < 0.999 then
+            local hovered = wantFade and mainFrame:IsMouseOver() or false
+            local targetAlpha = (wantFade and not hovered) and 0.25 or 1.0
+            if math.abs(currentAlpha - targetAlpha) > 0.01 then
+                local step = math.min(1, elapsed * 6.0)
+                currentAlpha = currentAlpha + (targetAlpha - currentAlpha) * step
+                mainFrame:SetAlpha(currentAlpha)
+            elseif currentAlpha ~= targetAlpha then
+                currentAlpha = targetAlpha
+                mainFrame:SetAlpha(currentAlpha)
+            end
         end
     end)
 end
@@ -773,9 +786,14 @@ function BuffGrid:Refresh()
 
             local isGreen = (e.state == "GREEN_MINE" or e.state == "GREEN_ALL")
 
-            btn.icon:SetSize(iconSize, iconSize)
-            btn.icon:ClearAllPoints()
-            btn.icon:SetPoint("CENTER", 0, showNames and 2 or -1)
+            if btn._pbfIconSize ~= iconSize or btn._pbfShowNames ~= showNames then
+                btn._pbfIconSize = iconSize
+                btn._pbfShowNames = showNames
+                btn.icon:SetSize(iconSize, iconSize)
+                btn.icon:ClearAllPoints()
+                btn.icon:SetPoint("CENTER", 0, showNames and 2 or -1)
+                btn.checkBadge:SetSize(checkSize, checkSize)
+            end
             if e.icon then
                 btn.icon:SetTexture(e.icon)
                 btn.icon:SetDesaturated(e.state == "DEAD" or e.state == "OFFLINE")
@@ -788,7 +806,6 @@ function BuffGrid:Refresh()
                 btn.icon:Hide()
             end
 
-            btn.checkBadge:SetSize(checkSize, checkSize)
             btn.checkBadge:SetShown(isGreen)
 
             if showNames then
@@ -849,39 +866,44 @@ function BuffGrid:Refresh()
             end
 
             if not inCombat then
-                btn:SetSize(tileSize, tileSize)
                 local col = (i - 1) % cols
                 local row = math.floor((i - 1) / cols)
-                btn:ClearAllPoints()
-                btn:SetPoint("TOPLEFT", gridContainer, "TOPLEFT", col * (tileSize + spacing), -row * (tileSize + spacing))
+                if btn._pbfTileSize ~= tileSize or btn._pbfCol ~= col or btn._pbfRow ~= row then
+                    btn._pbfTileSize = tileSize
+                    btn._pbfCol = col
+                    btn._pbfRow = row
+                    btn:SetSize(tileSize, tileSize)
+                    btn:ClearAllPoints()
+                    btn:SetPoint("TOPLEFT", gridContainer, "TOPLEFT", col * (tileSize + spacing), -row * (tileSize + spacing))
+                end
 
                 if (e.state == "NEEDS_BUFF" or e.state == "EXPIRING") and e.leftSpell and not e.isSimulated then
-                    btn:SetAttribute("type1", "spell")
-                    btn:SetAttribute("unit1", e.unit)
-                    btn:SetAttribute("spell1", e.leftSpell)
-                    btn:SetAttribute("type2", "spell")
-                    btn:SetAttribute("unit2", e.unit)
-                    btn:SetAttribute("spell2", e.rightSpell or e.leftSpell)
-                    btn:SetAttribute("shift-type1", nil)
-                    btn:SetAttribute("shift-spell1", nil)
+                    SetAttrIfChanged(btn, "type1", "spell")
+                    SetAttrIfChanged(btn, "unit1", e.unit)
+                    SetAttrIfChanged(btn, "spell1", e.leftSpell)
+                    SetAttrIfChanged(btn, "type2", "spell")
+                    SetAttrIfChanged(btn, "unit2", e.unit)
+                    SetAttrIfChanged(btn, "spell2", e.rightSpell or e.leftSpell)
+                    SetAttrIfChanged(btn, "shift-type1", nil)
+                    SetAttrIfChanged(btn, "shift-spell1", nil)
                 elseif isGreen and e.leftSpell and not e.isSimulated then
                     -- Green tiles are protected on normal left-click so you don't overwrite; Shift+Left forces recast
-                    btn:SetAttribute("type1", nil)
-                    btn:SetAttribute("spell1", nil)
-                    btn:SetAttribute("type2", nil)
-                    btn:SetAttribute("spell2", nil)
-                    btn:SetAttribute("shift-type1", "spell")
-                    btn:SetAttribute("shift-unit1", e.unit)
-                    btn:SetAttribute("shift-spell1", e.leftSpell)
+                    SetAttrIfChanged(btn, "type1", nil)
+                    SetAttrIfChanged(btn, "spell1", nil)
+                    SetAttrIfChanged(btn, "type2", nil)
+                    SetAttrIfChanged(btn, "spell2", nil)
+                    SetAttrIfChanged(btn, "shift-type1", "spell")
+                    SetAttrIfChanged(btn, "shift-unit1", e.unit)
+                    SetAttrIfChanged(btn, "shift-spell1", e.leftSpell)
                 else
-                    btn:SetAttribute("type1", nil)
-                    btn:SetAttribute("spell1", nil)
-                    btn:SetAttribute("type2", nil)
-                    btn:SetAttribute("spell2", nil)
-                    btn:SetAttribute("shift-type1", nil)
-                    btn:SetAttribute("shift-spell1", nil)
+                    SetAttrIfChanged(btn, "type1", nil)
+                    SetAttrIfChanged(btn, "spell1", nil)
+                    SetAttrIfChanged(btn, "type2", nil)
+                    SetAttrIfChanged(btn, "spell2", nil)
+                    SetAttrIfChanged(btn, "shift-type1", nil)
+                    SetAttrIfChanged(btn, "shift-spell1", nil)
                 end
-                btn:Show()
+                if not btn:IsShown() then btn:Show() end
             end
         else
             btn.entry = nil

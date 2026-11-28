@@ -158,7 +158,7 @@ function API.UnitIsPlayer(unit1, unit2)
     return ok and API.CleanBool(same, false) or false
 end
 
-function API.IsAurasRestricted(unit)
+function API.IsAurasRestricted(unit, skipProbe)
     if C_Secrets and C_Secrets.ShouldAurasBeSecret then
         local ok, secret = pcall(C_Secrets.ShouldAurasBeSecret)
         if ok and API.CleanBool(secret, false) then return true end
@@ -167,58 +167,60 @@ function API.IsAurasRestricted(unit)
     if unit ~= "player" and okInst and (instType == "pvp" or instType == "arena") then
         return true
     end
-    if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
+    if not skipProbe and C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
         local ok, data = pcall(C_UnitAuras.GetAuraDataByIndex, unit, 1, "HELPFUL")
         if not ok or issecret(data) then return true end
     end
     return false
 end
 
--- Returns table: { name, icon, duration, expirationTime, sourceUnit, spellId, restricted }
--- or nil when there are no more auras at `index`.
+local scratchAura = {}
+local restrictedAura = { restricted = true }
+
+-- Returns reused scratch table: { name, icon, duration, expirationTime, sourceUnit, isFromPlayer, spellId, restricted }
+-- or nil when there are no more auras at `index`. Callers must not retain the returned table across calls.
 function API.GetHelpfulAuraByIndex(unit, index)
     if type(index) ~= "number" or index > 64 then return nil end
     if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
         local ok, data = pcall(C_UnitAuras.GetAuraDataByIndex, unit, index, "HELPFUL")
         if not ok or issecret(data) then
-            return { restricted = true }
+            return restrictedAura
         end
         if not data then return nil end
         if issecret(data.name) then
-            return { restricted = true }
+            return restrictedAura
         end
         local isMine = nil
         if data.isFromPlayerOrPlayerPet ~= nil and not issecret(data.isFromPlayerOrPlayerPet) then
             isMine = data.isFromPlayerOrPlayerPet and true or false
         end
-        return {
-            name = API.CleanString(data.name),
-            icon = API.CleanNumber(data.icon),
-            duration = API.CleanNumber(data.duration, 0),
-            expirationTime = API.CleanNumber(data.expirationTime, 0),
-            sourceUnit = API.CleanString(data.sourceUnit),
-            isFromPlayer = isMine,
-            spellId = API.CleanNumber(data.spellId, 0),
-            restricted = false,
-        }
+        scratchAura.name = API.CleanString(data.name)
+        scratchAura.icon = API.CleanNumber(data.icon)
+        scratchAura.duration = API.CleanNumber(data.duration, 0)
+        scratchAura.expirationTime = API.CleanNumber(data.expirationTime, 0)
+        scratchAura.sourceUnit = API.CleanString(data.sourceUnit)
+        scratchAura.isFromPlayer = isMine
+        scratchAura.spellId = API.CleanNumber(data.spellId, 0)
+        scratchAura.restricted = false
+        return scratchAura
     elseif _G.UnitBuff then
         local ok, name, icon, _, _, duration, expirationTime, source, _, _, spellId = pcall(_G.UnitBuff, unit, index)
         if not ok then
-            return { restricted = true }
+            return restrictedAura
         end
         if not name then return nil end
         if issecret(name) then
-            return { restricted = true }
+            return restrictedAura
         end
-        return {
-            name = API.CleanString(name),
-            icon = API.CleanNumber(icon),
-            duration = API.CleanNumber(duration, 0),
-            expirationTime = API.CleanNumber(expirationTime, 0),
-            sourceUnit = API.CleanString(source),
-            spellId = API.CleanNumber(spellId, 0),
-            restricted = false,
-        }
+        scratchAura.name = API.CleanString(name)
+        scratchAura.icon = API.CleanNumber(icon)
+        scratchAura.duration = API.CleanNumber(duration, 0)
+        scratchAura.expirationTime = API.CleanNumber(expirationTime, 0)
+        scratchAura.sourceUnit = API.CleanString(source)
+        scratchAura.isFromPlayer = nil
+        scratchAura.spellId = API.CleanNumber(spellId, 0)
+        scratchAura.restricted = false
+        return scratchAura
     end
     return nil
 end

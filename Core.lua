@@ -153,6 +153,9 @@ end
 local refreshQueued = false
 local function QueueRefresh(delay)
     if refreshQueued then return end
+    if PaladinBuffsForeverDB and PaladinBuffsForeverDB.settings and PaladinBuffsForeverDB.settings.hidden then
+        return
+    end
     refreshQueued = true
     C_Timer.After(delay or 0.15, function()
         refreshQueued = false
