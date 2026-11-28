@@ -218,6 +218,40 @@ function API.GetHelpfulAuraByIndex(unit, index)
     return nil
 end
 
+function API.UnitGroupRolesAssigned(unit)
+    if type(unit) ~= "string" or not _G.UnitGroupRolesAssigned then return "NONE" end
+    local ok, role = pcall(_G.UnitGroupRolesAssigned, unit)
+    if ok then return API.CleanString(role, "NONE") or "NONE" end
+    return "NONE"
+end
+
+function API.GetPlayerSpecRole()
+    local getSpec = (C_SpecializationInfo and C_SpecializationInfo.GetSpecialization) or _G.GetSpecialization
+    local getInfo = (C_SpecializationInfo and C_SpecializationInfo.GetSpecializationInfo) or _G.GetSpecializationInfo
+    if not (getSpec and getInfo) then return nil end
+    local ok1, spec = pcall(getSpec)
+    spec = ok1 and API.CleanNumber(spec, 0) or 0
+    if spec <= 0 then return nil end
+    local ok2, _, _, _, _, role = pcall(getInfo, spec)
+    if ok2 then return API.CleanString(role) end
+    return nil
+end
+
+function API.HasShieldEquipped()
+    if not _G.GetInventoryItemID then return false end
+    local ok, itemID = pcall(_G.GetInventoryItemID, "player", 17)
+    itemID = ok and API.CleanNumber(itemID, 0) or 0
+    if itemID <= 0 then return false end
+    if C_Item and C_Item.GetItemInfoInstant then
+        local ok2, _, _, _, _, _, classID, subclassID = pcall(C_Item.GetItemInfoInstant, itemID)
+        if ok2 then
+            -- Armor (4), Shield (6)
+            return API.CleanNumber(classID, 0) == 4 and API.CleanNumber(subclassID, 0) == 6
+        end
+    end
+    return false
+end
+
 function API.GetShapeshiftFormSafe()
     if not _G.GetShapeshiftForm then return 0 end
     local ok, form = pcall(_G.GetShapeshiftForm)

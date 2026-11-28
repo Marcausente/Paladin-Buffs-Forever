@@ -457,10 +457,21 @@ local function BuildAuraTab(panel)
         function(v) PaladinBuffsForeverDB.settings.reprioritizeOnHigherDrop = v end)
     cbReprio:SetPoint("TOPLEFT", 16, -300)
 
-    local langLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    langLabel:SetPoint("TOPLEFT", 16, -338)
+    local rfLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    rfLabel:SetPoint("TOPLEFT", 16, -326)
 
-    local langBtn = MakeButton(panel, 160, 24, "", function()
+    local rfModeBtn = MakeButton(panel, 225, 22, "", function()
+        local order = { "AUTO", "ALWAYS", "OFF" }
+        PaladinBuffsForeverDB.settings.rfMode = CycleValue(order, PaladinBuffsForeverDB.settings.rfMode or "AUTO")
+        ConfigFrame:RefreshValues()
+        if ns.BuffGrid then ns.BuffGrid:Refresh() end
+    end)
+    rfModeBtn:SetPoint("LEFT", rfLabel, "RIGHT", 10, 0)
+
+    local langLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    langLabel:SetPoint("TOPLEFT", 16, -358)
+
+    local langBtn = MakeButton(panel, 160, 22, "", function()
         local cur = ns.GetLanguage()
         PaladinBuffsForeverDB.settings.language = (cur == "es") and "en" or "es"
         ConfigFrame:RefreshValues()
@@ -509,6 +520,9 @@ local function BuildAuraTab(panel)
                 b.label:SetTextColor(0.90, 0.92, 0.96)
             end
         end
+        local rfMode = PaladinBuffsForeverDB.settings.rfMode or "AUTO"
+        rfLabel:SetText(ns.T("CFG_RF_MODE") .. ":")
+        rfModeBtn.label:SetText(ns.T("RF_MODE_" .. rfMode))
         langLabel:SetText(ns.T("CFG_LANGUAGE") .. ":")
         langBtn.label:SetText(ns.GetLanguage() == "es" and ns.T("LANG_ES") or ns.T("LANG_EN"))
     end

@@ -231,6 +231,10 @@ function Data.GetAuraDisplayName(auraKey)
     return meta and ns.T(meta.localeKey) or tostring(auraKey)
 end
 
+Data.RIGHTEOUS_FURY_ID = 25780
+Data.SEAL_OF_FURY_ID = 1311656
+Data.TANK_TALENT_SPELL_IDS = { 20925, 31935, 53595 } -- Holy Shield, Avenger's Shield, Hammer of the Righteous
+
 Data.SHORT_BLESSING_IDS = {
     1022,  -- Blessing of Protection
     1044,  -- Blessing of Freedom

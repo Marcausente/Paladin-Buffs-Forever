@@ -15,14 +15,17 @@ end
 Scanner.knownNormal = {}   -- [buffKey] = { spellID, name, icon }
 Scanner.knownGreater = {}  -- [buffKey] = { spellID, name, icon }
 Scanner.knownAuras = {}    -- [auraKey] = { spellID, name, icon }
-Scanner.spellLookup = {}   -- [spellName or spellID] = { kind = "BUFF"|"AURA"|"SHORT", key = ..., isGreater = bool }
+Scanner.knownRF = nil      -- { spellID, name, icon }
+Scanner.spellLookup = {}   -- [spellName or spellID] = { kind = "BUFF"|"AURA"|"RF"|"SEAL"|"SHORT", key = ..., isGreater = bool }
 
 -- Remembered cast state during combat / secret aura windows
 local buffMemory = {}      -- [unitKey][buffKey] = { exp, dur, byPlayer, isGreater }
 local auraMemory = {}      -- [auraKey] = { active, selfCast }
+local rfMemory = nil       -- { exp, dur }
 local pendingCast = nil    -- { unitKey, buffKey, isGreater, at }
 
 local BLESSING_DURATION = 3600 -- 60 minutes on WoW Forever
+local RF_DURATION = 1800       -- 30 minutes on WoW Forever
 
 local function UnitMemoryKey(unit)
     local guid = API.UnitGUID(unit)
@@ -104,6 +107,21 @@ function Scanner:ScanKnownSpells()
     for _, shortID in ipairs(Data.SHORT_BLESSING_IDS) do
         RecordSpellNames({ shortID }, { kind = "SHORT", key = "SHORT" })
     end
+
+    self.knownRF = nil
+    RecordSpellNames({ Data.RIGHTEOUS_FURY_ID }, { kind = "RF", key = "RF" })
+    if API.IsSpellKnown(Data.RIGHTEOUS_FURY_ID) then
+        local rfName, rfIcon = API.GetSpellInfo(Data.RIGHTEOUS_FURY_ID)
+        if rfName then
+            self.knownRF = {
+                spellID = Data.RIGHTEOUS_FURY_ID,
+                name = rfName,
+                icon = rfIcon or "Interface\\Icons\\Spell_Holy_SealOfFury",
+            }
+        end
+    end
+
+    RecordSpellNames({ Data.SEAL_OF_FURY_ID }, { kind = "SEAL", key = "SEAL_OF_FURY" })
 end
 
 function Scanner:GetBuffIcon(buffKey, useGreater)
@@ -178,6 +196,10 @@ function Scanner:NoteCastIntent(unit, spellName)
             wipe(auraMemory)
             auraMemory[info.key] = { active = true, selfCast = true }
         end
+    elseif info.kind == "RF" then
+        if API.IsAurasRestricted("player") then
+            rfMemory = { exp = GetTime() + RF_DURATION, dur = RF_DURATION }
+        end
     end
 end
 
@@ -223,6 +245,11 @@ function Scanner:OnSpellCastSucceeded(unit, spellID)
     if info.kind == "AURA" then
         wipe(auraMemory)
         auraMemory[info.key] = { active = true, selfCast = true }
+        return
+    end
+
+    if info.kind == "RF" then
+        rfMemory = { exp = GetTime() + RF_DURATION, dur = RF_DURATION }
         return
     end
 
@@ -669,6 +696,118 @@ function Scanner:ScanPlayerAura()
         castSpellName = targetSpell and targetSpell.name or nil,
         castIcon = displayIcon,
         hasAnyKnown = (targetSpell ~= nil),
+    }
+end
+
+-- Detect whether the player is currently fulfilling a Tank role/spec
+function Scanner:IsPlayerTank(hasSealOfFury, hasRFActive)
+    local db = PaladinBuffsForeverDB
+    local _, playerClass = UnitClass("player")
+    if API.CleanString(playerClass) ~= "PALADIN" then
+        return (db and db.settings and db.settings.testMode) and true or false
+    end
+
+    -- 1. Explicit Dungeon/Raid role assignment takes top precedence
+    local role = API.UnitGroupRolesAssigned("player")
+    if role == "TANK" then return true end
+    if role == "HEALER" or role == "DAMAGER" then return false end
+
+    if IsInRaid() then
+        for i = 1, GetNumGroupMembers() do
+            local u = "raid" .. i
+            if API.UnitIsPlayer(u, "player") then
+                local raidRole = select(10, GetRaidRosterInfo(i))
+                if API.CleanString(raidRole) == "MAINTANK" then
+                    return true
+                end
+                break
+            end
+        end
+    end
+
+    -- 2. Talent Specialization API if supported
+    local specRole = API.GetPlayerSpecRole()
+    if specRole == "TANK" then return true end
+    if specRole == "HEALER" or specRole == "DAMAGER" then return false end
+
+    -- 3. Classic/Forever fallback: Protection tank talent + Shield, or Tank Seal / RF active
+    if hasSealOfFury or hasRFActive then
+        return true
+    end
+    if API.HasShieldEquipped() then
+        for _, sid in ipairs(Data.TANK_TALENT_SPELL_IDS) do
+            if API.IsSpellKnown(sid) then
+                return true
+            end
+        end
+    end
+
+    return false
+end
+
+-- Check Righteous Fury status for Tank alert
+function Scanner:ScanPlayerRF()
+    local db = PaladinBuffsForeverDB
+    local settings = db and db.settings
+    local rfMode = (settings and settings.rfMode) or "AUTO"
+    local threshold = ((settings and settings.refreshMinutes) or 5) * 60
+
+    local now = GetTime()
+    local sawRestricted = API.IsAurasRestricted("player")
+    local hasRF, rfRemaining = false, nil
+    local hasSealOfFury = false
+
+    for i = 1, 64 do
+        local aura = API.GetHelpfulAuraByIndex("player", i)
+        if not aura then break end
+        if aura.restricted then
+            sawRestricted = true
+        else
+            local info = (aura.spellId and aura.spellId > 0 and self.spellLookup[aura.spellId])
+                or (aura.name and self.spellLookup[aura.name])
+            if info and info.kind == "RF" then
+                hasRF = true
+                if aura.expirationTime and aura.expirationTime > 0 then
+                    rfRemaining = math.max(0, aura.expirationTime - now)
+                    rfMemory = { exp = aura.expirationTime, dur = aura.duration and aura.duration > 0 and aura.duration or RF_DURATION }
+                else
+                    rfMemory = { exp = now + RF_DURATION, dur = RF_DURATION }
+                end
+            elseif info and info.kind == "SEAL" then
+                hasSealOfFury = true
+            end
+        end
+    end
+
+    if not hasRF and sawRestricted and rfMemory and rfMemory.exp > now then
+        hasRF = true
+        rfRemaining = rfMemory.exp - now
+    elseif not hasRF and not sawRestricted then
+        rfMemory = nil
+    end
+
+    local isTank = self:IsPlayerTank(hasSealOfFury, hasRF)
+    local isSim = settings and settings.testMode
+    local canKnowRF = (self.knownRF ~= nil) or isSim
+    local visible = canKnowRF and ((rfMode == "ALWAYS") or (rfMode == "AUTO" and isTank))
+
+    local state
+    if not hasRF then
+        state = "MISSING"
+    elseif rfRemaining and rfRemaining < threshold then
+        state = "EXPIRING"
+    else
+        state = "OK"
+    end
+
+    local _, defaultRFIcon = API.GetSpellInfo(Data.RIGHTEOUS_FURY_ID)
+    return {
+        visible = visible,
+        isTank = isTank,
+        state = state,
+        remaining = rfRemaining,
+        castSpellName = self.knownRF and self.knownRF.name or nil,
+        icon = (self.knownRF and self.knownRF.icon) or defaultRFIcon or "Interface\\Icons\\Spell_Holy_SealOfFury",
     }
 end
 

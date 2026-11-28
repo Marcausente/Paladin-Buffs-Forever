@@ -11,6 +11,7 @@ local DEFAULTS = {
         auraMode = "AUTO",
         preferredAura = "ANY",
         warnOtherAura = true,
+        rfMode = "AUTO",
         autoGreaterInRaid = true,
         preferGreaterOnLeft = false,
         reprioritizeOnHigherDrop = true,
@@ -175,6 +176,9 @@ eventFrame:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
 eventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
 eventFrame:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
 eventFrame:RegisterEvent("BAG_UPDATE_DELAYED")
+eventFrame:RegisterEvent("PLAYER_ROLES_ASSIGNED")
+eventFrame:RegisterEvent("UNIT_INVENTORY_CHANGED")
+pcall(eventFrame.RegisterEvent, eventFrame, "PLAYER_SPECIALIZATION_CHANGED")
 
 eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
     if event == "ADDON_LOADED" and arg1 == addonName then
@@ -190,11 +194,15 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
         EnsureInitialized()
         Scanner:ScanKnownSpells()
         QueueRefresh(0.25)
-    elseif event == "SPELLS_CHANGED" then
+    elseif event == "SPELLS_CHANGED" or event == "PLAYER_SPECIALIZATION_CHANGED" then
         Scanner:ScanKnownSpells()
         QueueRefresh(0.2)
-    elseif event == "GROUP_ROSTER_UPDATE" or event == "UNIT_CONNECTION" or event == "UPDATE_SHAPESHIFT_FORM" or event == "BAG_UPDATE_DELAYED" then
+    elseif event == "GROUP_ROSTER_UPDATE" or event == "UNIT_CONNECTION" or event == "UPDATE_SHAPESHIFT_FORM" or event == "BAG_UPDATE_DELAYED" or event == "PLAYER_ROLES_ASSIGNED" then
         QueueRefresh(0.15)
+    elseif event == "UNIT_INVENTORY_CHANGED" then
+        if arg1 == "player" then
+            QueueRefresh(0.15)
+        end
     elseif event == "UNIT_AURA" or event == "UNIT_FLAGS" then
         if type(arg1) == "string" and (arg1 == "player" or arg1:match("^party") or arg1:match("^raid")) then
             QueueRefresh(0.15)

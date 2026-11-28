@@ -22,6 +22,7 @@ end
 local mainFrame = nil
 local headerFrame = nil
 local auraButton = nil
+local rfButton = nil
 local autoButton = nil
 local lockBtn = nil
 local configBtn = nil
@@ -35,6 +36,7 @@ local minimapButton = nil
 local tiles = {}
 local currentEntries = {}
 local currentAuraInfo = nil
+local currentRFInfo = nil
 local pendingSecureRefresh = false
 local collapsed = false
 local pulseTimer = 0
@@ -439,6 +441,57 @@ local function BuildMainFrame()
     end)
     auraButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
+    -- Compact Righteous Fury Secure Button (auto-shown when Tank role/spec detected)
+    rfButton = CreateFrame("Button", "PBFRFButton", headerFrame, "SecureActionButtonTemplate, BackdropTemplate")
+    rfButton:RegisterForClicks("AnyUp", "AnyDown")
+    rfButton:SetAttribute("useOnKeyDown", false)
+    rfButton:SetSize(42, 17)
+    rfButton:SetPoint("LEFT", auraButton, "RIGHT", 3, 0)
+    CreateBorderFrame(rfButton, 1)
+    rfButton:SetBackdropColor(0.10, 0.35, 0.18, 0.92)
+    rfButton:SetBackdropBorderColor(0.20, 0.85, 0.42, 0.90)
+
+    local rfIcon = rfButton:CreateTexture(nil, "ARTWORK")
+    rfIcon:SetSize(13, 13)
+    rfIcon:SetPoint("LEFT", 2, 0)
+    rfIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    rfIcon:SetTexture("Interface\\Icons\\Spell_Holy_SealOfFury")
+    rfButton.icon = rfIcon
+
+    local rfLabel = rfButton:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    rfLabel:SetPoint("LEFT", rfIcon, "RIGHT", 2, 0)
+    rfLabel:SetPoint("RIGHT", -2, 0)
+    SetSafeFont(rfLabel, 8)
+    rfLabel:SetJustifyH("LEFT")
+    rfLabel:SetWordWrap(false)
+    rfButton.label = rfLabel
+
+    rfButton:SetScript("PreClick", function(_, button, down)
+        if not down or button == "RightButton" then return end
+        if currentRFInfo and currentRFInfo.castSpellName then
+            Scanner:NoteCastIntent("player", currentRFInfo.castSpellName)
+        end
+    end)
+    rfButton:SetScript("PostClick", function()
+        C_Timer.After(0.25, function()
+            BuffGrid:Refresh()
+        end)
+    end)
+    rfButton:SetScript("OnEnter", function(self)
+        if not currentRFInfo then return end
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine(ns.T("RF_TOOLTIP_TITLE"), 0.96, 0.55, 0.73)
+        if currentRFInfo.state == "MISSING" or currentRFInfo.state == "EXPIRING" then
+            GameTooltip:AddLine(ns.T("RF_TOOLTIP_MISSING"), 1.0, 0.28, 0.28, true)
+        else
+            local dur = currentRFInfo.remaining and (" (" .. FormatShortDuration(currentRFInfo.remaining) .. ")") or ""
+            GameTooltip:AddLine(ns.T("RF_TOOLTIP_OK") .. dur, 0.25, 0.92, 0.45, true)
+        end
+        GameTooltip:Show()
+    end)
+    rfButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    rfButton:Hide()
+
     -- Header action buttons (right side)
     collapseBtn = CreateHeaderButton(headerFrame, 16, 17, "-")
     collapseBtn:SetPoint("RIGHT", -3, 0)
@@ -536,6 +589,11 @@ local function BuildMainFrame()
             auraButton:SetBackdropBorderColor(1.0, 0.20 * pulse, 0.20 * pulse, 1.0)
             auraButton:SetBackdropColor(0.55 + 0.25 * pulse, 0.08, 0.10, 0.96)
         end
+        if currentRFInfo and currentRFInfo.visible and (currentRFInfo.state == "MISSING" or currentRFInfo.state == "EXPIRING") then
+            local pulse = 0.55 + 0.45 * math.abs(math.sin(pulseTimer * 4.0))
+            rfButton:SetBackdropBorderColor(1.0, 0.20 * pulse, 0.20 * pulse, 1.0)
+            rfButton:SetBackdropColor(0.55 + 0.25 * pulse, 0.08, 0.10, 0.96)
+        end
 
         local fadeEnabled = PaladinBuffsForeverDB and PaladinBuffsForeverDB.settings and PaladinBuffsForeverDB.settings.fadeWhenAllGreen
         local hovered = mainFrame:IsMouseOver()
@@ -591,6 +649,42 @@ function BuffGrid:UpdateAuraDisplay()
         end
     else
         pendingSecureRefresh = true
+    end
+
+    if rfButton then
+        local rf = Scanner:ScanPlayerRF()
+        currentRFInfo = rf
+        rfButton.icon:SetTexture(rf.icon)
+        if rf.state == "MISSING" then
+            rfButton.label:SetText(ns.T("RF_MISSING"))
+            rfButton.label:SetTextColor(1.0, 0.85, 0.85)
+            rfButton:SetBackdropColor(0.75, 0.10, 0.12, 0.96)
+            rfButton:SetBackdropBorderColor(1.0, 0.25, 0.25, 1.0)
+        elseif rf.state == "EXPIRING" then
+            rfButton.label:SetText(FormatShortDuration(rf.remaining))
+            rfButton.label:SetTextColor(1.0, 0.88, 0.55)
+            rfButton:SetBackdropColor(0.60, 0.36, 0.06, 0.95)
+            rfButton:SetBackdropBorderColor(1.0, 0.72, 0.15, 1.0)
+        else
+            rfButton.label:SetText(rf.remaining and FormatShortDuration(rf.remaining) or ns.T("RF_SHORT"))
+            rfButton.label:SetTextColor(0.75, 1.0, 0.82)
+            rfButton:SetBackdropColor(0.08, 0.36, 0.18, 0.92)
+            rfButton:SetBackdropBorderColor(0.20, 0.85, 0.42, 0.95)
+        end
+
+        if not InCombatLockdown() then
+            rfButton:SetShown(rf.visible)
+            if rf.visible and rf.castSpellName then
+                rfButton:SetAttribute("type1", "spell")
+                rfButton:SetAttribute("unit1", "player")
+                rfButton:SetAttribute("spell1", rf.castSpellName)
+            else
+                rfButton:SetAttribute("type1", nil)
+                rfButton:SetAttribute("spell1", nil)
+            end
+        else
+            pendingSecureRefresh = true
+        end
     end
 end
 
@@ -800,8 +894,9 @@ function BuffGrid:Refresh()
     -- Update counter text & overall all-green state for auto-fade
     counterText:SetText(string.format("%d/%d", greenCount, eligibleCount))
     local auraOK = currentAuraInfo and currentAuraInfo.state == "OK"
+    local rfOK = not (currentRFInfo and currentRFInfo.visible) or (currentRFInfo.state == "OK")
     local rosterOK = (eligibleCount == 0) or (greenCount >= eligibleCount)
-    allGreenState = auraOK and rosterOK and (nextAutoEntry == nil)
+    allGreenState = auraOK and rfOK and rosterOK and (nextAutoEntry == nil)
 
     if eligibleCount > 0 and greenCount >= eligibleCount then
         counterText:SetTextColor(0.25, 0.92, 0.48)
@@ -839,7 +934,7 @@ function BuffGrid:Refresh()
 
     if not inCombat then
         local count = math.min(#displayEntries, MAX_TILES)
-        local minHeaderWidth = 232
+        local minHeaderWidth = (currentRFInfo and currentRFInfo.visible) and 278 or 232
         if count == 0 then
             mainFrame:SetSize(minHeaderWidth, 24)
             gridContainer:SetShown(false)
