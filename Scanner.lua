@@ -409,7 +409,7 @@ function Scanner:ScanUnitBlessings(unit)
     local active = {}
     local uKey = UnitMemoryKey(unit)
     local now = GetTime()
-    local sawRestricted = API.IsAurasRestricted(unit, true)
+    local sawRestricted = false
 
     for i = 1, 64 do
         local aura = API.GetHelpfulAuraByIndex(unit, i)
@@ -524,9 +524,16 @@ function Scanner:ScanPlayerAura()
 
     local myName = API.UnitFullName("player") or ""
     local playerDead = API.UnitIsDeadOrGhost("player")
-    local sawRestricted = API.IsAurasRestricted("player", true)
+    local sawRestricted = false
+    local numForms = 0
+    if _G.GetNumShapeshiftForms then
+        local okF, n = pcall(_G.GetNumShapeshiftForms)
+        if okF then numForms = API.CleanNumber(n, 0) or 0 end
+    end
+    local currentForm = API.GetShapeshiftFormSafe()
+    local stanceOff = (numForms > 0 and currentForm == 0)
     local barAuraKey = nil
-    if not playerDead then
+    if not playerDead and not stanceOff then
         local barSpellID = API.GetActiveShapeshiftSpellID()
         if barSpellID then
             local bInfo = self.spellLookup[barSpellID]
@@ -552,13 +559,15 @@ function Scanner:ScanPlayerAura()
                 or (aura.name and self.spellLookup[aura.name])
             if info and info.kind == "AURA" then
                 local isMine
-                if aura.sourceUnit ~= nil then
+                if playerDead or stanceOff then
+                    isMine = false
+                elseif aura.sourceUnit ~= nil then
                     isMine = API.UnitIsPlayer(aura.sourceUnit, "player")
                 elseif barAuraKey then
                     isMine = (barAuraKey == info.key)
                 else
                     local mem = auraMemory[info.key]
-                    isMine = (mem == nil) or (mem.selfCast ~= false)
+                    isMine = (mem ~= nil and mem.selfCast ~= false)
                 end
 
                 local src = playerAuraSources[info.key] or { hasSelf = false, hasOther = false }
@@ -623,7 +632,7 @@ function Scanner:ScanPlayerAura()
     end
 
     -- Update / fallback auraMemory for combat & secret aura windows
-    if playerDead then
+    if playerDead or stanceOff then
         wipe(auraMemory)
         myAuraKey = nil
     elseif myAuraKey then
@@ -637,10 +646,7 @@ function Scanner:ScanPlayerAura()
             end
         end
     else
-        local form = API.GetShapeshiftFormSafe()
-        if form == 0 then
-            wipe(auraMemory)
-        end
+        wipe(auraMemory)
     end
 
     -- Helper: does another paladin already cover `auraKey` cleanly (without causing ping-pong)?
@@ -844,7 +850,7 @@ function Scanner:ScanPlayerRF()
 
     local now = GetTime()
     local playerDead = API.UnitIsDeadOrGhost("player")
-    local sawRestricted = API.IsAurasRestricted("player", true)
+    local sawRestricted = false
     local hasRF, rfRemaining = false, nil
     local hasSealOfFury = false
 

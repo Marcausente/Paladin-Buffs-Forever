@@ -167,17 +167,15 @@ function API.UnitIsPlayer(unit1, unit2)
 end
 
 function API.IsAurasRestricted(unit, skipProbe)
-    if C_Secrets and C_Secrets.ShouldAurasBeSecret then
-        local ok, secret = pcall(C_Secrets.ShouldAurasBeSecret)
-        if ok and API.CleanBool(secret, false) then return true end
+    if not skipProbe and C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
+        local ok, data = pcall(C_UnitAuras.GetAuraDataByIndex, unit, 1, "HELPFUL")
+        if not ok or issecret(data) then return true end
+        if data and issecret(data.name) then return true end
+        return false
     end
     local okInst, _, instType = pcall(IsInInstance)
     if unit ~= "player" and okInst and (instType == "pvp" or instType == "arena") then
         return true
-    end
-    if not skipProbe and C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
-        local ok, data = pcall(C_UnitAuras.GetAuraDataByIndex, unit, 1, "HELPFUL")
-        if not ok or issecret(data) then return true end
     end
     return false
 end
