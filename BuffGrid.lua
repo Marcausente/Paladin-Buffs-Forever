@@ -337,7 +337,7 @@ local function BuildMainFrame()
     auraButton:RegisterForClicks("AnyUp", "AnyDown")
     auraButton:SetAttribute("useOnKeyDown", false)
     auraButton:SetSize(74, 22)
-    auraButton:SetPoint("LEFT", counterText, "RIGHT", 8, 0)
+    auraButton:SetPoint("LEFT", headerFrame, "LEFT", 78, 0)
     auraButton:EnableMouseWheel(true)
     CreateBorderFrame(auraButton, 1)
     auraButton:SetBackdropColor(0.10, 0.35, 0.18, 0.95)
@@ -740,7 +740,7 @@ function BuffGrid:Refresh()
         local usedCols = math.max(1, math.min(cols, count))
         local rows = math.max(1, math.ceil(count / cols))
         local gridWidth = usedCols * tileSize + math.max(0, usedCols - 1) * spacing + 12
-        local minHeaderWidth = 260
+        local minHeaderWidth = 284
         local finalWidth = math.max(minHeaderWidth, gridWidth)
         local finalHeight = collapsed and 30 or (30 + 12 + rows * tileSize + math.max(0, rows - 1) * spacing)
         mainFrame:SetSize(finalWidth, finalHeight)
