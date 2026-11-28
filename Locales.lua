@@ -19,6 +19,20 @@ L.es = {
     BUFF_SANCTUARY = "Santuario",
     BUFF_NONE = "Ninguno",
 
+    FULL_BUFF_KINGS = "Bendición de los Reyes",
+    FULL_BUFF_WISDOM = "Bendición de sabiduría",
+    FULL_BUFF_MIGHT = "Bendición de poderío",
+    FULL_BUFF_SALVATION = "Bendición de salvación",
+    FULL_BUFF_LIGHT = "Bendición de Luz",
+    FULL_BUFF_SANCTUARY = "Bendición de santuario",
+
+    FULL_GREATER_KINGS = "Bendición superior de reyes",
+    FULL_GREATER_WISDOM = "Bendición superior de sabiduría",
+    FULL_GREATER_MIGHT = "Bendición superior de poderío",
+    FULL_GREATER_SALVATION = "Bendición superior de salvación",
+    FULL_GREATER_LIGHT = "Bendición superior de Luz",
+    FULL_GREATER_SANCTUARY = "Bendición superior de santuario",
+
     -- Auras
     AURA_ANY = "Cualquier Aura",
     AURA_DEVOTION = "Aura de devoción",
@@ -30,7 +44,7 @@ L.es = {
     AURA_SANCTITY = "Aura de santidad",
     AURA_CRUSADER = "Aura de cruzado",
 
-    AURA_MISSING = "¡SIN AURA!",
+    AURA_MISSING = "SIN AURA",
     AURA_OTHER = "Aura ajena",
     AURA_OK = "Aura activa",
     AURA_TOOLTIP_TITLE = "Estado del Aura de Paladín",
@@ -137,6 +151,20 @@ L.en = {
     BUFF_SANCTUARY = "Sanctuary",
     BUFF_NONE = "None",
 
+    FULL_BUFF_KINGS = "Blessing of Kings",
+    FULL_BUFF_WISDOM = "Blessing of Wisdom",
+    FULL_BUFF_MIGHT = "Blessing of Might",
+    FULL_BUFF_SALVATION = "Blessing of Salvation",
+    FULL_BUFF_LIGHT = "Blessing of Light",
+    FULL_BUFF_SANCTUARY = "Blessing of Sanctuary",
+
+    FULL_GREATER_KINGS = "Greater Blessing of Kings",
+    FULL_GREATER_WISDOM = "Greater Blessing of Wisdom",
+    FULL_GREATER_MIGHT = "Greater Blessing of Might",
+    FULL_GREATER_SALVATION = "Greater Blessing of Salvation",
+    FULL_GREATER_LIGHT = "Greater Blessing of Light",
+    FULL_GREATER_SANCTUARY = "Greater Blessing of Sanctuary",
+
     AURA_ANY = "Any Aura",
     AURA_DEVOTION = "Devotion Aura",
     AURA_RETRIBUTION = "Retribution Aura",
@@ -147,7 +175,7 @@ L.en = {
     AURA_SANCTITY = "Sanctity Aura",
     AURA_CRUSADER = "Crusader Aura",
 
-    AURA_MISSING = "NO AURA!",
+    AURA_MISSING = "NO AURA",
     AURA_OTHER = "Other's Aura",
     AURA_OK = "Aura Active",
     AURA_TOOLTIP_TITLE = "Paladin Aura Status",

@@ -142,17 +142,21 @@ function Scanner:GetCastSpells(buffKey)
 
     local useGreater = (preferGreater or autoGreaterRaid) and great and (hasReagent or not norm)
 
-    local leftSpell, rightSpell, leftIcon
+    local leftSpell, rightSpell, leftIcon, leftIsGreater, rightIsGreater
     if useGreater then
         leftSpell = great.name
         leftIcon = great.icon
+        leftIsGreater = true
         rightSpell = norm and norm.name or great.name
+        rightIsGreater = (norm == nil)
     else
         leftSpell = norm and norm.name or (great and great.name)
         leftIcon = (norm and norm.icon) or (great and great.icon)
+        leftIsGreater = (norm == nil and great ~= nil)
         rightSpell = (great and hasReagent) and great.name or (norm and norm.name)
+        rightIsGreater = (great ~= nil and hasReagent) or (norm == nil and great ~= nil)
     end
-    return leftSpell, rightSpell, leftIcon
+    return leftSpell, rightSpell, leftIcon, leftIsGreater, rightIsGreater
 end
 
 -- Remember clicks / spellcasts so combat or secret-aura windows stay accurate
@@ -661,13 +665,15 @@ function Scanner:EvaluateUnit(unit, classFile, name, shortName, subgroup, isDead
     end
 
     if entry.recommendedBuff and entry.recommendedBuff ~= "NONE" then
-        local leftSpell, rightSpell, icon = self:GetCastSpells(entry.recommendedBuff)
+        local leftSpell, rightSpell, icon, leftIsGreater, rightIsGreater = self:GetCastSpells(entry.recommendedBuff)
         if isSimulated and not leftSpell then
-            leftSpell = Data.GetBuffDisplayName(entry.recommendedBuff)
+            leftSpell = Data.GetFullBuffDisplayName(entry.recommendedBuff, false)
             rightSpell = leftSpell
         end
         entry.leftSpell = leftSpell
         entry.rightSpell = rightSpell
+        entry.leftDisplay = Data.GetFullBuffDisplayName(entry.recommendedBuff, leftIsGreater)
+        entry.rightDisplay = Data.GetFullBuffDisplayName(entry.recommendedBuff, rightIsGreater)
         entry.icon = icon or self:GetBuffIcon(entry.recommendedBuff)
 
         -- Range check using the spell we would cast

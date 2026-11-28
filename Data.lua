@@ -218,6 +218,14 @@ function Data.GetBuffDisplayName(buffKey)
     return ns.T(meta.localeKey)
 end
 
+function Data.GetFullBuffDisplayName(buffKey, isGreater)
+    if not buffKey or buffKey == "NONE" then
+        return ns.T("BUFF_NONE")
+    end
+    local prefix = isGreater and "FULL_GREATER_" or "FULL_BUFF_"
+    return ns.T(prefix .. buffKey)
+end
+
 function Data.GetClassDisplayName(classFile)
     local meta = Data.CLASS_META[classFile]
     if not meta then return tostring(classFile) end

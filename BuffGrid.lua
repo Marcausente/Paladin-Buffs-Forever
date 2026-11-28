@@ -273,9 +273,9 @@ local function CreateTile(index)
 
         if (e.state == "NEEDS_BUFF" or e.state == "EXPIRING") and e.leftSpell then
             GameTooltip:AddLine(" ")
-            GameTooltip:AddLine(ns.T("NEXT_CAST_LEFT", e.leftSpell), 0.35, 0.90, 1.0)
+            GameTooltip:AddLine(ns.T("NEXT_CAST_LEFT", e.leftDisplay or e.leftSpell), 0.35, 0.90, 1.0)
             if e.rightSpell and e.rightSpell ~= e.leftSpell then
-                GameTooltip:AddLine(ns.T("NEXT_CAST_RIGHT", e.rightSpell), 0.75, 0.85, 1.0)
+                GameTooltip:AddLine(ns.T("NEXT_CAST_RIGHT", e.rightDisplay or e.rightSpell), 0.75, 0.85, 1.0)
             end
         elseif (e.state == "GREEN_MINE" or e.state == "GREEN_ALL") then
             GameTooltip:AddLine(" ")
@@ -347,8 +347,8 @@ local function BuildMainFrame()
     auraButton = CreateFrame("Button", "PBFAuraButton", headerFrame, "SecureActionButtonTemplate, BackdropTemplate")
     auraButton:RegisterForClicks("AnyUp", "AnyDown")
     auraButton:SetAttribute("useOnKeyDown", false)
-    auraButton:SetSize(64, 17)
-    auraButton:SetPoint("LEFT", headerFrame, "LEFT", 64, 0)
+    auraButton:SetSize(70, 17)
+    auraButton:SetPoint("LEFT", headerFrame, "LEFT", 62, 0)
     auraButton:EnableMouseWheel(true)
     CreateBorderFrame(auraButton, 1)
     auraButton:SetBackdropColor(0.10, 0.35, 0.18, 0.92)
@@ -470,8 +470,8 @@ local function BuildMainFrame()
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:AddLine(ns.T("AUTO_BUFF"), 0.42, 0.72, 1.0)
         GameTooltip:AddLine(ns.T("AUTO_TOOLTIP"), 1, 1, 1, true)
-        if self.targetName and self.targetSpell then
-            GameTooltip:AddLine(string.format("-> %s: %s", self.targetName, self.targetSpell), 0.35, 0.95, 0.55)
+        if self.targetName and (self.targetDisplay or self.targetSpell) then
+            GameTooltip:AddLine(string.format("-> %s: %s", self.targetName, self.targetDisplay or self.targetSpell), 0.35, 0.95, 0.55)
         else
             GameTooltip:AddLine(ns.T("AUTO_NONE"), 0.45, 0.90, 0.55)
         end
@@ -780,6 +780,7 @@ function BuffGrid:Refresh()
         autoButton.targetUnit = nextAutoEntry.unit
         autoButton.targetName = nextAutoEntry.shortName
         autoButton.targetSpell = nextAutoEntry.leftSpell
+        autoButton.targetDisplay = nextAutoEntry.leftDisplay or nextAutoEntry.leftSpell
         autoButton:SetBackdropColor(0.55, 0.14, 0.16, 0.95)
         autoButton:SetBackdropBorderColor(1.0, 0.35, 0.35, 1.0)
         if not inCombat and not nextAutoEntry.isSimulated then
@@ -791,6 +792,7 @@ function BuffGrid:Refresh()
         autoButton.targetUnit = nil
         autoButton.targetName = nil
         autoButton.targetSpell = nil
+        autoButton.targetDisplay = nil
         autoButton:SetBackdropColor(0.08, 0.36, 0.18, 0.92)
         autoButton:SetBackdropBorderColor(0.20, 0.85, 0.42, 0.95)
         if not inCombat then
@@ -801,7 +803,7 @@ function BuffGrid:Refresh()
 
     if not inCombat then
         local count = math.min(#displayEntries, MAX_TILES)
-        local minHeaderWidth = 226
+        local minHeaderWidth = 232
         if count == 0 then
             mainFrame:SetSize(minHeaderWidth, 24)
             gridContainer:SetShown(false)
