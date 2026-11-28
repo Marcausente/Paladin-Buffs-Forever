@@ -63,13 +63,21 @@ end
 
 function API.IsSpellKnown(spellID)
     if type(spellID) ~= "number" or spellID <= 0 then return false end
+    if _G.IsPlayerSpell then
+        local ok, known = pcall(_G.IsPlayerSpell, spellID)
+        if ok and not issecret(known) and known then return true end
+    end
     if C_SpellBook and C_SpellBook.IsSpellKnown then
         local ok, known = pcall(C_SpellBook.IsSpellKnown, spellID)
-        if ok and not issecret(known) then return known and true or false end
+        if ok and not issecret(known) and known then return true end
+    end
+    if C_SpellBook and C_SpellBook.IsSpellInSpellBook then
+        local ok, known = pcall(C_SpellBook.IsSpellInSpellBook, spellID)
+        if ok and not issecret(known) and known then return true end
     end
     if _G.IsSpellKnown then
         local ok, known = pcall(_G.IsSpellKnown, spellID)
-        if ok and not issecret(known) then return known and true or false end
+        if ok and not issecret(known) and known then return true end
     end
     return false
 end

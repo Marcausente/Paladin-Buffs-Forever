@@ -36,7 +36,7 @@ L.es = {
     -- Auras
     AURA_ANY = "Cualquier Aura",
     AURA_DEVOTION = "Aura de devoción",
-    AURA_RETRIBUTION = "Aura de reprensión",
+    AURA_RETRIBUTION = "Aura de reprensión / castigo",
     AURA_CONCENTRATION = "Aura de concentración",
     AURA_SHADOW_RES = "Aura de resistencia a las Sombras",
     AURA_FROST_RES = "Aura de resistencia a la Escarcha",

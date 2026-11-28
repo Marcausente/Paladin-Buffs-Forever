@@ -140,13 +140,13 @@ Data.AURAS = {
         key = "DEVOTION",
         localeKey = "AURA_DEVOTION",
         icon = "Interface\\Icons\\Spell_Holy_DevotionAura",
-        ranks = { 10293, 10292, 1032, 10291, 643, 10290, 465 },
+        ranks = { 1233344, 17232, 10293, 10292, 1032, 10291, 643, 10290, 8258, 1876, 465 },
     },
     RETRIBUTION = {
         key = "RETRIBUTION",
         localeKey = "AURA_RETRIBUTION",
         icon = "Interface\\Icons\\Spell_Holy_AuraOfLight",
-        ranks = { 10301, 10300, 10299, 10298, 7294 },
+        ranks = { 1232703, 463621, 463620, 449669, 420998, 13008, 10301, 10300, 10299, 10298, 8990, 7294 },
     },
     CONCENTRATION = {
         key = "CONCENTRATION",
@@ -228,7 +228,9 @@ function Data.GetAuraDisplayName(auraKey)
         return ns.T("AURA_ANY")
     end
     local meta = Data.AURAS[auraKey]
-    return meta and ns.T(meta.localeKey) or tostring(auraKey)
+    if not meta then return tostring(auraKey) end
+    if meta.customName then return meta.customName end
+    return ns.T(meta.localeKey)
 end
 
 Data.RIGHTEOUS_FURY_ID = 25780

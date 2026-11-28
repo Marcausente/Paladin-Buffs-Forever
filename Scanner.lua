@@ -104,6 +104,54 @@ function Scanner:ScanKnownSpells()
         end
     end
 
+    -- Discover any Paladin auras directly from the player's Stance Bar (handles custom Forever IDs & ranks)
+    local _, playerClass = UnitClass("player")
+    if API.CleanString(playerClass) == "PALADIN" and _G.GetNumShapeshiftForms and _G.GetShapeshiftFormInfo then
+        local okN, num = pcall(_G.GetNumShapeshiftForms)
+        num = okN and API.CleanNumber(num, 0) or 0
+        for i = 1, num do
+            local ok, barIcon, _, _, spellID = pcall(_G.GetShapeshiftFormInfo, i)
+            spellID = ok and API.CleanNumber(spellID, 0) or 0
+            if spellID > 0 then
+                local sName, sIcon = API.GetSpellInfo(spellID)
+                if sName and sName ~= "" then
+                    local matchedKey = nil
+                    local existing = self.spellLookup[spellID] or self.spellLookup[sName]
+                    if existing and existing.kind == "AURA" then
+                        matchedKey = existing.key
+                    end
+
+                    if not matchedKey then
+                        -- Dynamic custom Forever Paladin aura (e.g. "Aura de castigo" / custom stance aura)
+                        matchedKey = "CUSTOM_" .. tostring(spellID)
+                        if not Data.AURAS[matchedKey] then
+                            Data.AURAS[matchedKey] = {
+                                key = matchedKey,
+                                customName = sName,
+                                icon = sIcon or API.CleanNumber(barIcon) or "Interface\\Icons\\Spell_Holy_AuraOfLight",
+                                ranks = { spellID },
+                            }
+                            Data.AURA_ORDER[#Data.AURA_ORDER + 1] = matchedKey
+                            Data.AURA_PRIORITY_CHOICES[#Data.AURA_PRIORITY_CHOICES] = matchedKey
+                            Data.AURA_PRIORITY_CHOICES[#Data.AURA_PRIORITY_CHOICES + 1] = "NONE"
+                        end
+                    end
+
+                    local entry = { kind = "AURA", key = matchedKey }
+                    self.spellLookup[spellID] = entry
+                    self.spellLookup[sName] = entry
+                    if not self.knownAuras[matchedKey] then
+                        self.knownAuras[matchedKey] = {
+                            spellID = spellID,
+                            name = sName,
+                            icon = sIcon or API.CleanNumber(barIcon) or Data.AURAS[matchedKey].icon,
+                        }
+                    end
+                end
+            end
+        end
+    end
+
     for _, shortID in ipairs(Data.SHORT_BLESSING_IDS) do
         RecordSpellNames({ shortID }, { kind = "SHORT", key = "SHORT" })
     end

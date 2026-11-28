@@ -508,16 +508,17 @@ local function BuildAuraTab(panel)
         local selected = PaladinBuffsForeverDB.settings.preferredAura or "ANY"
         for _, auraKey in ipairs(Data.AURA_ORDER) do
             local b = auraPills[auraKey]
-            local lKey = auraKey == "ANY" and "AURA_ANY" or Data.AURAS[auraKey].localeKey
-            b.label:SetText(ns.T(lKey))
-            if auraKey == selected then
-                b:SetBackdropColor(0.18, 0.28, 0.24, 1.0)
-                b:SetBackdropBorderColor(0.24, 0.90, 0.50, 1.0)
-                b.label:SetTextColor(0.60, 1.0, 0.72)
-            else
-                b:SetBackdropColor(0.14, 0.17, 0.24, 0.95)
-                b:SetBackdropBorderColor(0.32, 0.38, 0.50, 0.90)
-                b.label:SetTextColor(0.90, 0.92, 0.96)
+            if b then
+                b.label:SetText(Data.GetAuraDisplayName(auraKey))
+                if auraKey == selected then
+                    b:SetBackdropColor(0.18, 0.28, 0.24, 1.0)
+                    b:SetBackdropBorderColor(0.24, 0.90, 0.50, 1.0)
+                    b.label:SetTextColor(0.60, 1.0, 0.72)
+                else
+                    b:SetBackdropColor(0.14, 0.17, 0.24, 0.95)
+                    b:SetBackdropBorderColor(0.32, 0.38, 0.50, 0.90)
+                    b.label:SetTextColor(0.90, 0.92, 0.96)
+                end
             end
         end
         local rfMode = PaladinBuffsForeverDB.settings.rfMode or "AUTO"
