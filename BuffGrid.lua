@@ -146,52 +146,59 @@ local function CreateTile(index)
     local btn = CreateFrame("Button", "PBFUnitButton" .. index, gridContainer, "SecureActionButtonTemplate, BackdropTemplate")
     btn:RegisterForClicks("AnyUp", "AnyDown")
     btn:SetAttribute("useOnKeyDown", false)
-    btn:SetSize(46, 46)
-    CreateBorderFrame(btn, 2)
-    btn:SetBackdropColor(0.10, 0.12, 0.18, 0.90)
+    btn:SetSize(24, 24)
+    CreateBorderFrame(btn, 1)
+    btn:SetBackdropColor(0.10, 0.12, 0.18, 0.85)
     btn:SetBackdropBorderColor(0.30, 0.34, 0.42, 0.90)
 
     local classBar = btn:CreateTexture(nil, "OVERLAY")
-    classBar:SetPoint("TOPLEFT", 2, -2)
-    classBar:SetPoint("TOPRIGHT", -2, -2)
-    classBar:SetHeight(3)
+    classBar:SetPoint("TOPLEFT", 1, -1)
+    classBar:SetPoint("TOPRIGHT", -1, -1)
+    classBar:SetHeight(2)
     classBar:SetColorTexture(1, 1, 1, 1)
     btn.classBar = classBar
 
     local icon = btn:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(22, 22)
-    icon:SetPoint("CENTER", 0, 2)
+    icon:SetSize(14, 14)
+    icon:SetPoint("CENTER", 0, 1)
     icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     btn.icon = icon
 
     local checkBadge = btn:CreateTexture(nil, "OVERLAY")
-    checkBadge:SetSize(13, 13)
-    checkBadge:SetPoint("CENTER", 7, -2)
+    checkBadge:SetSize(9, 9)
+    checkBadge:SetPoint("BOTTOMRIGHT", -1, 1)
     checkBadge:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
     checkBadge:Hide()
     btn.checkBadge = checkBadge
 
     local timerText = btn:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
-    timerText:SetPoint("TOPLEFT", 3, -6)
-    SetSafeFont(timerText, 9)
+    timerText:SetPoint("TOPLEFT", 2, -4)
+    SetSafeFont(timerText, 7)
     timerText:SetTextColor(0.95, 0.95, 0.95)
     btn.timerText = timerText
 
     local nameText = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    nameText:SetPoint("BOTTOMLEFT", 2, 2)
-    nameText:SetPoint("BOTTOMRIGHT", -2, 2)
-    SetSafeFont(nameText, 9)
+    nameText:SetPoint("BOTTOMLEFT", 1, 1)
+    nameText:SetPoint("BOTTOMRIGHT", -1, 1)
+    SetSafeFont(nameText, 7)
     nameText:SetJustifyH("CENTER")
     nameText:SetWordWrap(false)
     btn.nameText = nameText
 
-    -- Mini buff pips (K / W / M or configured top 3)
+    -- Mini buff pips: text letters on larger tiles, 3x3 colored dots on compact tiles
     btn.pips = {}
+    btn.dotPips = {}
     for p = 1, 3 do
         local pip = btn:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
         SetSafeFont(pip, 8)
-        pip:SetPoint("TOPRIGHT", -3 - ((3 - p) * 8), -6)
+        pip:SetPoint("TOPRIGHT", -2 - ((3 - p) * 7), -4)
         btn.pips[p] = pip
+
+        local dot = btn:CreateTexture(nil, "OVERLAY")
+        dot:SetSize(3, 3)
+        dot:SetPoint("TOPRIGHT", -2 - ((3 - p) * 4), -4)
+        dot:SetColorTexture(1, 1, 1, 1)
+        btn.dotPips[p] = dot
     end
 
     btn:SetScript("PreClick", function(self, mouseBtn, down)
@@ -288,15 +295,15 @@ local function BuildMainFrame()
     if mainFrame then return end
 
     mainFrame = CreateFrame("Frame", "PaladinBuffsForeverFrame", UIParent, "BackdropTemplate")
-    mainFrame:SetSize(250, 120)
+    mainFrame:SetSize(228, 64)
     mainFrame:SetFrameStrata("MEDIUM")
     mainFrame:SetClampedToScreen(true)
     mainFrame:EnableMouse(true)
     mainFrame:SetMovable(true)
     mainFrame:RegisterForDrag("LeftButton")
     CreateBorderFrame(mainFrame, 1)
-    mainFrame:SetBackdropColor(0.05, 0.06, 0.09, 0.90)
-    mainFrame:SetBackdropBorderColor(0.96, 0.55, 0.73, 0.45)
+    mainFrame:SetBackdropColor(0.04, 0.05, 0.08, 0.72)
+    mainFrame:SetBackdropBorderColor(0.96, 0.55, 0.73, 0.38)
 
     mainFrame:SetScript("OnDragStart", function(self)
         local locked = PaladinBuffsForeverDB and PaladinBuffsForeverDB.settings and PaladinBuffsForeverDB.settings.locked
@@ -309,51 +316,53 @@ local function BuildMainFrame()
         SavePosition()
     end)
 
-    -- Header Bar
+    -- Compact Header Bar
     headerFrame = CreateFrame("Frame", nil, mainFrame, "BackdropTemplate")
     headerFrame:SetPoint("TOPLEFT", 1, -1)
     headerFrame:SetPoint("TOPRIGHT", -1, -1)
-    headerFrame:SetHeight(28)
+    headerFrame:SetHeight(22)
     CreateBorderFrame(headerFrame, 1)
-    headerFrame:SetBackdropColor(0.09, 0.11, 0.16, 0.96)
-    headerFrame:SetBackdropBorderColor(0.22, 0.25, 0.34, 0.70)
+    headerFrame:SetBackdropColor(0.08, 0.10, 0.14, 0.90)
+    headerFrame:SetBackdropBorderColor(0.20, 0.23, 0.30, 0.65)
 
     local accent = headerFrame:CreateTexture(nil, "OVERLAY")
     accent:SetPoint("TOPLEFT", 1, -1)
     accent:SetPoint("BOTTOMLEFT", 1, 1)
-    accent:SetWidth(3)
+    accent:SetWidth(2)
     accent:SetColorTexture(0.96, 0.55, 0.73, 1.0)
 
     titleText = headerFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    titleText:SetPoint("LEFT", accent, "RIGHT", 6, 0)
+    titleText:SetPoint("LEFT", accent, "RIGHT", 4, 0)
+    SetSafeFont(titleText, 9)
     titleText:SetText("|cffF48CBAPBF|r")
 
     counterText = headerFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    counterText:SetPoint("LEFT", titleText, "RIGHT", 6, 0)
+    counterText:SetPoint("LEFT", titleText, "RIGHT", 4, 0)
+    SetSafeFont(counterText, 9)
     counterText:SetText("0/0")
 
-    -- Aura Status Secure Button (Red alert when aura is missing/unrenewed!)
+    -- Compact Aura Status Secure Button (Red alert when aura is missing/unrenewed!)
     auraButton = CreateFrame("Button", "PBFAuraButton", headerFrame, "SecureActionButtonTemplate, BackdropTemplate")
     auraButton:RegisterForClicks("AnyUp", "AnyDown")
     auraButton:SetAttribute("useOnKeyDown", false)
-    auraButton:SetSize(74, 22)
-    auraButton:SetPoint("LEFT", headerFrame, "LEFT", 78, 0)
+    auraButton:SetSize(64, 17)
+    auraButton:SetPoint("LEFT", headerFrame, "LEFT", 64, 0)
     auraButton:EnableMouseWheel(true)
     CreateBorderFrame(auraButton, 1)
-    auraButton:SetBackdropColor(0.10, 0.35, 0.18, 0.95)
-    auraButton:SetBackdropBorderColor(0.20, 0.85, 0.42, 0.95)
+    auraButton:SetBackdropColor(0.10, 0.35, 0.18, 0.92)
+    auraButton:SetBackdropBorderColor(0.20, 0.85, 0.42, 0.90)
 
     local auraIcon = auraButton:CreateTexture(nil, "ARTWORK")
-    auraIcon:SetSize(16, 16)
-    auraIcon:SetPoint("LEFT", 3, 0)
+    auraIcon:SetSize(13, 13)
+    auraIcon:SetPoint("LEFT", 2, 0)
     auraIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     auraIcon:SetTexture(Data.AURAS.DEVOTION.icon)
     auraButton.icon = auraIcon
 
     local auraLabel = auraButton:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    auraLabel:SetPoint("LEFT", auraIcon, "RIGHT", 4, 0)
-    auraLabel:SetPoint("RIGHT", -3, 0)
-    SetSafeFont(auraLabel, 9)
+    auraLabel:SetPoint("LEFT", auraIcon, "RIGHT", 3, 0)
+    auraLabel:SetPoint("RIGHT", -2, 0)
+    SetSafeFont(auraLabel, 8)
     auraLabel:SetJustifyH("LEFT")
     auraLabel:SetWordWrap(false)
     auraButton.label = auraLabel
@@ -398,24 +407,27 @@ local function BuildMainFrame()
     auraButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     -- Header action buttons (right side)
-    collapseBtn = CreateHeaderButton(headerFrame, 20, 20, "-")
-    collapseBtn:SetPoint("RIGHT", -4, 0)
+    collapseBtn = CreateHeaderButton(headerFrame, 16, 17, "-")
+    collapseBtn:SetPoint("RIGHT", -3, 0)
+    SetSafeFont(collapseBtn.label, 9)
     collapseBtn:SetScript("OnClick", function()
         collapsed = not collapsed
         collapseBtn.label:SetText(collapsed and "+" or "-")
         BuffGrid:Refresh()
     end)
 
-    configBtn = CreateHeaderButton(headerFrame, 22, 20, "Cfg")
-    configBtn:SetPoint("RIGHT", collapseBtn, "LEFT", -3, 0)
+    configBtn = CreateHeaderButton(headerFrame, 20, 17, "Cfg")
+    configBtn:SetPoint("RIGHT", collapseBtn, "LEFT", -2, 0)
+    SetSafeFont(configBtn.label, 8)
     configBtn:SetScript("OnClick", function()
         if ns.ConfigFrame then
             ns.ConfigFrame:Toggle()
         end
     end)
 
-    lockBtn = CreateHeaderButton(headerFrame, 20, 20, "U")
-    lockBtn:SetPoint("RIGHT", configBtn, "LEFT", -3, 0)
+    lockBtn = CreateHeaderButton(headerFrame, 16, 17, "U")
+    lockBtn:SetPoint("RIGHT", configBtn, "LEFT", -2, 0)
+    SetSafeFont(lockBtn.label, 8)
     lockBtn:SetScript("OnClick", function()
         if PaladinBuffsForeverDB and PaladinBuffsForeverDB.settings then
             PaladinBuffsForeverDB.settings.locked = not PaladinBuffsForeverDB.settings.locked
@@ -430,14 +442,14 @@ local function BuildMainFrame()
     autoButton = CreateFrame("Button", "PBFAutoBuffButton", headerFrame, "SecureActionButtonTemplate, BackdropTemplate")
     autoButton:RegisterForClicks("AnyUp", "AnyDown")
     autoButton:SetAttribute("useOnKeyDown", false)
-    autoButton:SetSize(40, 20)
-    autoButton:SetPoint("RIGHT", lockBtn, "LEFT", -4, 0)
+    autoButton:SetSize(32, 17)
+    autoButton:SetPoint("RIGHT", lockBtn, "LEFT", -3, 0)
     CreateBorderFrame(autoButton, 1)
     autoButton:SetBackdropColor(0.16, 0.20, 0.30, 0.95)
     autoButton:SetBackdropBorderColor(0.42, 0.68, 1.00, 0.85)
     local autoLabel = autoButton:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     autoLabel:SetPoint("CENTER")
-    SetSafeFont(autoLabel, 9)
+    SetSafeFont(autoLabel, 8)
     autoLabel:SetText(ns.T("AUTO_BUFF"))
     autoButton.label = autoLabel
     autoButton:SetScript("PreClick", function(self, _, down)
@@ -472,8 +484,8 @@ local function BuildMainFrame()
 
     -- Grid Container
     gridContainer = CreateFrame("Frame", nil, mainFrame)
-    gridContainer:SetPoint("TOPLEFT", headerFrame, "BOTTOMLEFT", 6, -6)
-    gridContainer:SetPoint("BOTTOMRIGHT", mainFrame, "BOTTOMRIGHT", -6, 6)
+    gridContainer:SetPoint("TOPLEFT", headerFrame, "BOTTOMLEFT", 3, -3)
+    gridContainer:SetPoint("BOTTOMRIGHT", mainFrame, "BOTTOMRIGHT", -3, 3)
 
     for i = 1, MAX_TILES do
         tiles[i] = CreateTile(i)
@@ -569,18 +581,38 @@ function BuffGrid:Refresh()
 
     if not visible then return end
 
-    local cols = math.max(1, math.min(20, settings.columns or 5))
-    local tileSize = math.max(28, math.min(64, settings.tileSize or 46))
-    local spacing = 4
+    local cols = math.max(1, math.min(20, settings.columns or 10))
+    local tileSize = math.max(16, math.min(56, settings.tileSize or 24))
+    local spacing = 2
     local showPips = settings.showPips ~= false
     local showTimer = settings.showTimer ~= false
+    local showNames = (settings.showNames ~= false) and (tileSize >= 22)
+    local hideGreen = settings.hideGreenInRaid and (IsInRaid() or settings.testMode)
 
     local greenCount, eligibleCount = 0, 0
     local nextAutoEntry = nil
+    local displayEntries = {}
+
+    for _, e in ipairs(entries) do
+        local isGreen = (e.state == "GREEN_MINE" or e.state == "GREEN_ALL")
+        if e.state ~= "DEAD" and e.state ~= "OFFLINE" then
+            eligibleCount = eligibleCount + 1
+            if isGreen then
+                greenCount = greenCount + 1
+            end
+        end
+        if not hideGreen or (e.state == "NEEDS_BUFF" or e.state == "EXPIRING") then
+            displayEntries[#displayEntries + 1] = e
+        end
+    end
+
+    local useTextPips = tileSize >= 32
+    local iconSize = showNames and math.max(10, math.floor(tileSize * 0.50)) or math.max(12, tileSize - 8)
+    local checkSize = math.max(7, math.floor(tileSize * 0.34))
 
     for i = 1, MAX_TILES do
         local btn = tiles[i]
-        local e = entries[i]
+        local e = displayEntries[i]
         if e and not collapsed then
             btn.entry = e
             local cMeta = Data.CLASS_META[e.classFile]
@@ -592,13 +624,10 @@ function BuffGrid:Refresh()
             btn:SetBackdropBorderColor(unpack(palette.border))
 
             local isGreen = (e.state == "GREEN_MINE" or e.state == "GREEN_ALL")
-            if e.state ~= "DEAD" and e.state ~= "OFFLINE" then
-                eligibleCount = eligibleCount + 1
-                if isGreen then
-                    greenCount = greenCount + 1
-                end
-            end
 
+            btn.icon:SetSize(iconSize, iconSize)
+            btn.icon:ClearAllPoints()
+            btn.icon:SetPoint("CENTER", 0, showNames and 2 or -1)
             if e.icon then
                 btn.icon:SetTexture(e.icon)
                 btn.icon:SetDesaturated(e.state == "DEAD" or e.state == "OFFLINE")
@@ -611,12 +640,20 @@ function BuffGrid:Refresh()
                 btn.icon:Hide()
             end
 
+            btn.checkBadge:SetSize(checkSize, checkSize)
             btn.checkBadge:SetShown(isGreen)
 
-            btn.nameText:SetText(e.shortName or "?")
-            btn.nameText:SetTextColor(cc[1], cc[2], cc[3])
+            if showNames then
+                SetSafeFont(btn.nameText, tileSize >= 34 and 8 or 7)
+                btn.nameText:SetText(e.shortName or "?")
+                btn.nameText:SetTextColor(cc[1], cc[2], cc[3])
+                btn.nameText:Show()
+            else
+                btn.nameText:Hide()
+            end
 
-            if showTimer and e.myRemaining and e.myRemaining > 0 then
+            if showTimer and tileSize >= 28 and e.myRemaining and e.myRemaining > 0 then
+                SetSafeFont(btn.timerText, tileSize >= 38 and 8 or 7)
                 btn.timerText:SetText(FormatShortDuration(e.myRemaining))
                 btn.timerText:Show()
             else
@@ -625,24 +662,35 @@ function BuffGrid:Refresh()
 
             for p = 1, 3 do
                 local pip = btn.pips[p]
+                local dot = btn.dotPips[p]
                 local bKey = e.priorities and e.priorities[p]
                 if showPips and bKey and bKey ~= "NONE" then
                     local bData = e.activeBuffs and e.activeBuffs[bKey]
                     local bMeta = Data.BUFFS[bKey]
-                    pip:SetText(Data.GetBuffShortTag(bKey))
+                    local r, g, b, a
                     if bData then
                         if bData.byPlayer then
-                            pip:SetTextColor(0.30, 1.0, 0.45)
+                            r, g, b, a = 0.28, 1.0, 0.45, 1.0
                         else
                             local bc = bMeta and bMeta.color or { 0.75, 0.85, 1.0 }
-                            pip:SetTextColor(bc[1], bc[2], bc[3])
+                            r, g, b, a = bc[1], bc[2], bc[3], 1.0
                         end
                     else
-                        pip:SetTextColor(0.35, 0.35, 0.42, 0.75)
+                        r, g, b, a = 0.35, 0.35, 0.42, 0.65
                     end
-                    pip:Show()
+                    if useTextPips then
+                        pip:SetText(Data.GetBuffShortTag(bKey))
+                        pip:SetTextColor(r, g, b, a)
+                        pip:Show()
+                        dot:Hide()
+                    else
+                        dot:SetColorTexture(r, g, b, a)
+                        dot:Show()
+                        pip:Hide()
+                    end
                 else
                     pip:Hide()
+                    dot:Hide()
                 end
             end
 
@@ -689,12 +737,6 @@ function BuffGrid:Refresh()
             end
         else
             btn.entry = nil
-            if e and e.state ~= "DEAD" and e.state ~= "OFFLINE" then
-                eligibleCount = eligibleCount + 1
-                if e.state == "GREEN_MINE" or e.state == "GREEN_ALL" then
-                    greenCount = greenCount + 1
-                end
-            end
             if not inCombat then
                 btn:Hide()
             end
@@ -736,15 +778,20 @@ function BuffGrid:Refresh()
     end
 
     if not inCombat then
-        local count = math.min(#entries, MAX_TILES)
-        local usedCols = math.max(1, math.min(cols, count))
-        local rows = math.max(1, math.ceil(count / cols))
-        local gridWidth = usedCols * tileSize + math.max(0, usedCols - 1) * spacing + 12
-        local minHeaderWidth = 284
-        local finalWidth = math.max(minHeaderWidth, gridWidth)
-        local finalHeight = collapsed and 30 or (30 + 12 + rows * tileSize + math.max(0, rows - 1) * spacing)
-        mainFrame:SetSize(finalWidth, finalHeight)
-        gridContainer:SetShown(not collapsed)
+        local count = math.min(#displayEntries, MAX_TILES)
+        local minHeaderWidth = 226
+        if count == 0 then
+            mainFrame:SetSize(minHeaderWidth, 24)
+            gridContainer:SetShown(false)
+        else
+            local usedCols = math.max(1, math.min(cols, count))
+            local rows = math.max(1, math.ceil(count / cols))
+            local gridWidth = usedCols * tileSize + math.max(0, usedCols - 1) * spacing + 8
+            local finalWidth = math.max(minHeaderWidth, gridWidth)
+            local finalHeight = collapsed and 24 or (24 + 6 + rows * tileSize + math.max(0, rows - 1) * spacing)
+            mainFrame:SetSize(finalWidth, finalHeight)
+            gridContainer:SetShown(not collapsed)
+        end
     end
 end
 

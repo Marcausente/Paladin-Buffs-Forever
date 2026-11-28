@@ -13,14 +13,16 @@ local DEFAULTS = {
         preferGreaterOnLeft = false,
         reprioritizeOnHigherDrop = true,
         refreshMinutes = 5,
-        columns = 5,
-        tileSize = 46,
-        scale = 1.0,
+        columns = 10,
+        tileSize = 24,
+        scale = 0.95,
         sortMode = "NEEDS_FIRST",
         showWhenSolo = true,
         locked = false,
         showPips = true,
         showTimer = true,
+        showNames = true,
+        hideGreenInRaid = false,
         onlyPaladin = false,
         showMinimap = true,
         hidden = false,
@@ -115,6 +117,12 @@ local function EnsureInitialized()
         PaladinBuffsForeverDB.settings.onlyPaladin = false
         PaladinBuffsForeverDB.settings.reprioritizeOnHigherDrop = true
         PaladinBuffsForeverDB.settings.hidden = false
+    end
+    if not PaladinBuffsForeverDB.v3Migrated then
+        PaladinBuffsForeverDB.v3Migrated = true
+        PaladinBuffsForeverDB.settings.columns = 10
+        PaladinBuffsForeverDB.settings.tileSize = 24
+        PaladinBuffsForeverDB.settings.scale = 0.95
     end
     RegisterSlashCommands()
     Scanner:ScanKnownSpells()

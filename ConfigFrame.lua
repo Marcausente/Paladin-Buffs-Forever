@@ -257,7 +257,7 @@ local function BuildUITab(panel)
         function(v) PaladinBuffsForeverDB.settings.columns = v end)
     sCol:SetPoint("TOPLEFT", 16, -16)
 
-    local sSize = MakeSlider(panel, "CFG_TILE_SIZE", 28, 64, 2, false,
+    local sSize = MakeSlider(panel, "CFG_TILE_SIZE", 16, 56, 2, false,
         function() return PaladinBuffsForeverDB.settings.tileSize end,
         function(v) PaladinBuffsForeverDB.settings.tileSize = v end)
     sSize:SetPoint("TOPLEFT", 300, -16)
@@ -286,13 +286,15 @@ local function BuildUITab(panel)
 
     -- Checkboxes
     local checks = {
-        { key = "CFG_SHOW_SOLO",    field = "showWhenSolo" },
-        { key = "CFG_LOCK_FRAME",   field = "locked" },
-        { key = "CFG_SHOW_PIPS",    field = "showPips" },
-        { key = "CFG_SHOW_TIMER",   field = "showTimer" },
-        { key = "CFG_ONLY_PALADIN", field = "onlyPaladin" },
-        { key = "CFG_SHOW_MINIMAP", field = "showMinimap", extra = function() if ns.BuffGrid then ns.BuffGrid:UpdateMinimapPosition() end end },
-        { key = "CFG_TEST_MODE",    field = "testMode" },
+        { key = "CFG_SHOW_SOLO",       field = "showWhenSolo" },
+        { key = "CFG_LOCK_FRAME",      field = "locked" },
+        { key = "CFG_SHOW_PIPS",       field = "showPips" },
+        { key = "CFG_SHOW_TIMER",      field = "showTimer" },
+        { key = "CFG_SHOW_NAMES",      field = "showNames" },
+        { key = "CFG_HIDE_GREEN_RAID", field = "hideGreenInRaid" },
+        { key = "CFG_ONLY_PALADIN",    field = "onlyPaladin" },
+        { key = "CFG_SHOW_MINIMAP",    field = "showMinimap", extra = function() if ns.BuffGrid then ns.BuffGrid:UpdateMinimapPosition() end end },
+        { key = "CFG_TEST_MODE",       field = "testMode" },
     }
 
     for i, c in ipairs(checks) do
@@ -304,7 +306,7 @@ local function BuildUITab(panel)
             end)
         local col = (i - 1) % 2
         local row = math.floor((i - 1) / 2)
-        cb:SetPoint("TOPLEFT", 16 + col * 284, -196 - row * 32)
+        cb:SetPoint("TOPLEFT", 16 + col * 276, -190 - row * 28)
     end
 
     refreshCallbacks[#refreshCallbacks + 1] = function()
