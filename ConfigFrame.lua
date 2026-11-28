@@ -7,9 +7,8 @@ local Data = ns.Data
 local WHITE = Data.WHITE
 
 local frame = nil
-local activeTab = 1
-local tabButtons = {}
-local tabPanels = {}
+local blizzPanel = nil
+local settingsCategory = nil
 local refreshCallbacks = {}
 
 local PRIORITY_CHOICES = { "KINGS", "WISDOM", "MIGHT", "SALVATION", "LIGHT", "SANCTUARY", "NONE" }
@@ -395,18 +394,50 @@ local function BuildAuraTab(panel)
     end
 end
 
-local function SelectTab(idx)
-    activeTab = idx
-    for i = 1, 3 do
-        tabPanels[i]:SetShown(i == idx)
-        if i == idx then
-            tabButtons[i]:SetBackdropColor(0.22, 0.16, 0.24, 1.0)
-            tabButtons[i]:SetBackdropBorderColor(0.96, 0.55, 0.73, 1.0)
-        else
-            tabButtons[i]:SetBackdropColor(0.12, 0.14, 0.20, 0.92)
-            tabButtons[i]:SetBackdropBorderColor(0.28, 0.32, 0.42, 0.80)
+local function BuildTabbedUI(container, topOffset)
+    local localTabButtons = {}
+    local localTabPanels = {}
+
+    local function SelectLocalTab(idx)
+        for i = 1, 3 do
+            localTabPanels[i]:SetShown(i == idx)
+            if i == idx then
+                localTabButtons[i]:SetBackdropColor(0.22, 0.16, 0.24, 1.0)
+                localTabButtons[i]:SetBackdropBorderColor(0.96, 0.55, 0.73, 1.0)
+            else
+                localTabButtons[i]:SetBackdropColor(0.12, 0.14, 0.20, 0.92)
+                localTabButtons[i]:SetBackdropBorderColor(0.28, 0.32, 0.42, 0.80)
+            end
         end
     end
+
+    local tabKeys = { "TAB_PRIORITIES", "TAB_UI", "TAB_AURA" }
+    for i = 1, 3 do
+        local tb = MakeButton(container, 175, 26, "", function()
+            SelectLocalTab(i)
+        end)
+        tb:SetPoint("TOPLEFT", 14 + (i - 1) * 184, topOffset)
+        tb.localeKey = tabKeys[i]
+        localTabButtons[i] = tb
+
+        local panel = CreateFrame("Frame", nil, container, "BackdropTemplate")
+        panel:SetPoint("TOPLEFT", 14, topOffset - 32)
+        panel:SetPoint("BOTTOMRIGHT", -14, 14)
+        StylePanel(panel, 0.08, 0.10, 0.14, 0.95, 0.22, 0.26, 0.34, 0.80)
+        localTabPanels[i] = panel
+    end
+
+    BuildPrioritiesTab(localTabPanels[1])
+    BuildUITab(localTabPanels[2])
+    BuildAuraTab(localTabPanels[3])
+
+    refreshCallbacks[#refreshCallbacks + 1] = function()
+        for i = 1, 3 do
+            localTabButtons[i].label:SetText(ns.T(localTabButtons[i].localeKey))
+        end
+    end
+
+    SelectLocalTab(1)
 end
 
 local function BuildConfigFrame()
@@ -441,39 +472,63 @@ local function BuildConfigFrame()
     end)
     closeBtn:SetPoint("RIGHT", -8, 0)
 
-    local tabKeys = { "TAB_PRIORITIES", "TAB_UI", "TAB_AURA" }
-    for i = 1, 3 do
-        local tb = MakeButton(frame, 175, 26, "", function()
-            SelectTab(i)
-        end)
-        tb:SetPoint("TOPLEFT", 14 + (i - 1) * 184, -44)
-        tb.localeKey = tabKeys[i]
-        tabButtons[i] = tb
-
-        local panel = CreateFrame("Frame", nil, frame, "BackdropTemplate")
-        panel:SetPoint("TOPLEFT", 14, -76)
-        panel:SetPoint("BOTTOMRIGHT", -14, 14)
-        StylePanel(panel, 0.08, 0.10, 0.14, 0.95, 0.22, 0.26, 0.34, 0.80)
-        tabPanels[i] = panel
-    end
-
-    BuildPrioritiesTab(tabPanels[1])
-    BuildUITab(tabPanels[2])
-    BuildAuraTab(tabPanels[3])
+    BuildTabbedUI(frame, -44)
 
     refreshCallbacks[#refreshCallbacks + 1] = function()
         frame.titleText:SetText(ns.T("CFG_TITLE"))
-        for i = 1, 3 do
-            tabButtons[i].label:SetText(ns.T(tabButtons[i].localeKey))
-        end
     end
 
-    SelectTab(1)
     frame:Hide()
 end
 
+function ConfigFrame:RegisterBlizzardOptions()
+    if blizzPanel then return end
+
+    blizzPanel = CreateFrame("Frame", "PaladinBuffsForeverOptionsPanel", UIParent, "BackdropTemplate")
+    blizzPanel:SetSize(580, 520)
+    blizzPanel.name = "Paladin Buffs Forever"
+
+    local headerTitle = blizzPanel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    headerTitle:SetPoint("TOPLEFT", 16, -12)
+    headerTitle:SetTextColor(0.96, 0.55, 0.73)
+
+    local bodyWrap = CreateFrame("Frame", nil, blizzPanel, "BackdropTemplate")
+    bodyWrap:SetPoint("TOPLEFT", 4, -38)
+    bodyWrap:SetPoint("BOTTOMRIGHT", -4, 4)
+    StylePanel(bodyWrap, 0.06, 0.07, 0.10, 0.92, 0.96, 0.55, 0.73, 0.45)
+
+    BuildTabbedUI(bodyWrap, -12)
+
+    refreshCallbacks[#refreshCallbacks + 1] = function()
+        headerTitle:SetText(ns.T("ADDON_TITLE"))
+    end
+    self:RefreshValues()
+
+    blizzPanel:SetScript("OnShow", function()
+        ConfigFrame:RefreshValues()
+    end)
+
+    blizzPanel.default = function()
+        if PaladinBuffsForeverDB then
+            PaladinBuffsForeverDB.priorities = Data.CopyDefaultPriorities()
+            ConfigFrame:RefreshValues()
+            if ns.BuffGrid then ns.BuffGrid:Refresh() end
+        end
+    end
+    blizzPanel.OnDefault = blizzPanel.default
+
+    if Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory then
+        local ok, category = pcall(Settings.RegisterCanvasLayoutCategory, blizzPanel, "Paladin Buffs Forever")
+        if ok and category then
+            settingsCategory = category
+            pcall(Settings.RegisterAddOnCategory, category)
+        end
+    elseif InterfaceOptions_AddCategory then
+        pcall(InterfaceOptions_AddCategory, blizzPanel)
+    end
+end
+
 function ConfigFrame:RefreshValues()
-    if not frame then return end
     for _, fn in ipairs(refreshCallbacks) do
         fn()
     end

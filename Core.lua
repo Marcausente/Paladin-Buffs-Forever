@@ -119,6 +119,7 @@ local function EnsureInitialized()
     RegisterSlashCommands()
     Scanner:ScanKnownSpells()
     BuffGrid:Init()
+    ConfigFrame:RegisterBlizzardOptions()
     initialized = true
     print(ns.T("LOADED"))
 
