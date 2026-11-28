@@ -828,6 +828,7 @@ function Scanner:EvaluateUnit(unit, classFile, name, shortName, subgroup, isDead
 
     local entry = {
         unit = unit,
+        isPlayer = (not isSimulated and API.UnitIsPlayer(unit, "player")) or (isSimulated and unit == "player") or false,
         name = name or shortName or unit,
         shortName = shortName or name or unit,
         classFile = classFile or "WARRIOR",
@@ -1048,6 +1049,9 @@ function Scanner:ScanRoster()
     }
 
     table.sort(results, function(a, b)
+        if a.isPlayer ~= b.isPlayer then
+            return a.isPlayer
+        end
         if sortMode == "NEEDS_FIRST" then
             local ra = stateRank[a.state] or 9
             local rb = stateRank[b.state] or 9
