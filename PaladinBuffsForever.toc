@@ -4,7 +4,7 @@
 ## Notes-esES: Rastreador moderno estilo Decursive de bendiciones y auras de paladín con prioridades configurables por clase y rotación automática para WoW Forever.
 ## Notes-esMX: Rastreador moderno estilo Decursive de bendiciones y auras de paladín con prioridades configurables por clase y rotación automática para WoW Forever.
 ## Author: Marc Fernández
-## Version: 1.0.0
+## Version: 1.0.1
 ## SavedVariables: PaladinBuffsForeverDB
 ## IconTexture: Interface\AddOns\PaladinBuffsForever\Media\Logo
 ## DefaultState: enabled
