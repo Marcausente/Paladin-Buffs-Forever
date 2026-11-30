@@ -421,12 +421,10 @@ function Scanner:ScanUnitBlessings(unit)
                 or (aura.name and self.spellLookup[aura.name])
             if info and info.kind == "BUFF" then
                 local byPlayer = false
-                if aura.isFromPlayer == true then
-                    byPlayer = true
-                elseif aura.sourceUnit then
+                if aura.sourceUnit then
                     byPlayer = API.UnitIsPlayer(aura.sourceUnit, "player")
-                elseif aura.isFromPlayer == false then
-                    byPlayer = false
+                elseif aura.isFromPlayer ~= nil then
+                    byPlayer = aura.isFromPlayer
                 else
                     local mem = buffMemory[uKey] and buffMemory[uKey][info.key]
                     if mem and mem.byPlayer and mem.exp > now then

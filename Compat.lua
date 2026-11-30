@@ -196,15 +196,21 @@ function API.GetHelpfulAuraByIndex(unit, index)
         if issecret(data.name) then
             return restrictedAura
         end
+        local sourceUnit = API.CleanString(data.sourceUnit)
         local isMine = nil
-        if data.isFromPlayerOrPlayerPet ~= nil and not issecret(data.isFromPlayerOrPlayerPet) then
-            isMine = data.isFromPlayerOrPlayerPet and true or false
+        if sourceUnit then
+            isMine = API.UnitIsPlayer(sourceUnit, "player")
+        elseif C_UnitAuras.IsAuraFilteredOutByInstanceID and data.auraInstanceID and not issecret(data.auraInstanceID) then
+            local okF, filteredOut = pcall(C_UnitAuras.IsAuraFilteredOutByInstanceID, unit, data.auraInstanceID, "HELPFUL|PLAYER")
+            if okF and not issecret(filteredOut) and type(filteredOut) == "boolean" then
+                isMine = not filteredOut
+            end
         end
         scratchAura.name = API.CleanString(data.name)
         scratchAura.icon = API.CleanNumber(data.icon)
         scratchAura.duration = API.CleanNumber(data.duration, 0)
         scratchAura.expirationTime = API.CleanNumber(data.expirationTime, 0)
-        scratchAura.sourceUnit = API.CleanString(data.sourceUnit)
+        scratchAura.sourceUnit = sourceUnit
         scratchAura.isFromPlayer = isMine
         scratchAura.spellId = API.CleanNumber(data.spellId, 0)
         scratchAura.restricted = false
