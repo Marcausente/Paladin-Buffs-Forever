@@ -956,7 +956,8 @@ function Scanner:EvaluateUnit(unit, classFile, name, shortName, subgroup, isDead
         return entry
     end
 
-    -- Check if the player already maintains one of this class's priority buffs on the unit
+    -- Check if the player already maintains one of this class's priority buffs on the unit,
+    -- or any other blessing cast by the player (even outside the priority list).
     local myBuffKey, myBuffData
     for _, buffKey in ipairs(priorities) do
         if buffKey and buffKey ~= "NONE" and activeBuffs[buffKey] and activeBuffs[buffKey].byPlayer then
@@ -966,13 +967,24 @@ function Scanner:EvaluateUnit(unit, classFile, name, shortName, subgroup, isDead
         end
     end
 
-    entry.myActiveBuff = myBuffKey
-    entry.myRemaining = myBuffData and myBuffData.remaining or nil
+    local anyMyBuffKey, anyMyBuffData = myBuffKey, myBuffData
+    if not anyMyBuffKey then
+        for _, buffKey in ipairs(Data.BUFF_ORDER) do
+            if activeBuffs[buffKey] and activeBuffs[buffKey].byPlayer then
+                anyMyBuffKey = buffKey
+                anyMyBuffData = activeBuffs[buffKey]
+                break
+            end
+        end
+    end
+
+    entry.myActiveBuff = anyMyBuffKey
+    entry.myRemaining = anyMyBuffData and anyMyBuffData.remaining or nil
 
     -- Walk class priorities in order:
     -- 1. If buff is active by YOU and above threshold -> GREEN_MINE (do not overwrite)
     -- 2. If buff is active by SOMEONE ELSE -> rotate to the next priority buff!
-    -- 3. If buff is missing (or yours is expiring) -> NEEDS_BUFF / EXPIRING (unless you already maintain a lower-priority buff and reprioritizeOnDrop is off)
+    -- 3. If buff is missing (or yours is expiring) -> NEEDS_BUFF / WRONG_BUFF / EXPIRING (unless you already maintain a lower-priority buff and reprioritizeOnDrop is off)
     -- 4. If all priority buffs are active -> GREEN_ALL!
     local allPresent = true
     local chosenBuff = nil
@@ -1037,7 +1049,8 @@ function Scanner:EvaluateUnit(unit, classFile, name, shortName, subgroup, isDead
         entry.state = "GREEN_MINE"
         entry.recommendedBuff = chosenBuff
     elseif chosenBuff then
-        entry.state = "NEEDS_BUFF"
+        -- Red only when the unit has NO blessing from us; yellow when they have one of ours that isn't the priority
+        entry.state = anyMyBuffKey and "WRONG_BUFF" or "NEEDS_BUFF"
         entry.recommendedBuff = chosenBuff
     else
         -- No known blessings match remaining missing priorities (e.g., low level paladin)
@@ -1185,11 +1198,12 @@ function Scanner:ScanRoster()
     local stateRank = {
         NEEDS_BUFF = 1,
         EXPIRING = 2,
-        NO_KNOWN = 3,
-        GREEN_MINE = 4,
-        GREEN_ALL = 5,
-        DEAD = 6,
-        OFFLINE = 7,
+        WRONG_BUFF = 3,
+        NO_KNOWN = 4,
+        GREEN_MINE = 5,
+        GREEN_ALL = 6,
+        DEAD = 7,
+        OFFLINE = 8,
     }
 
     table.sort(results, function(a, b)

@@ -59,6 +59,7 @@ local currentAlpha = 1.0
 local STATE_COLORS = {
     NEEDS_BUFF = { bg = { 0.42, 0.08, 0.08, 0.92 }, border = { 0.88, 0.25, 0.22, 1.00 } },
     EXPIRING   = { bg = { 0.45, 0.28, 0.05, 0.92 }, border = { 0.95, 0.72, 0.16, 1.00 } },
+    WRONG_BUFF = { bg = { 0.45, 0.32, 0.04, 0.92 }, border = { 0.98, 0.82, 0.14, 1.00 } },
     GREEN_MINE = { bg = { 0.08, 0.30, 0.14, 0.90 }, border = { 0.28, 0.78, 0.38, 0.95 } },
     GREEN_ALL  = { bg = { 0.06, 0.25, 0.16, 0.88 }, border = { 0.24, 0.72, 0.44, 0.90 } },
     NO_KNOWN   = { bg = { 0.14, 0.14, 0.16, 0.85 }, border = { 0.48, 0.44, 0.38, 0.80 } },
@@ -278,7 +279,7 @@ local function CreateTile(index)
         local statusStr = ns.T("STATUS_" .. (e.state == "GREEN_MINE" and "BUFFED_ME" or e.state == "GREEN_ALL" and "ALL_BUFFED" or e.state))
         if e.state == "GREEN_MINE" or e.state == "GREEN_ALL" then
             GameTooltip:AddLine(statusStr, 0.25, 0.92, 0.48)
-        elseif e.state == "EXPIRING" then
+        elseif e.state == "EXPIRING" or e.state == "WRONG_BUFF" then
             GameTooltip:AddLine(statusStr, 1.0, 0.78, 0.20)
         elseif e.state == "NEEDS_BUFF" then
             GameTooltip:AddLine(statusStr, 1.0, 0.30, 0.30)
@@ -315,7 +316,7 @@ local function CreateTile(index)
             GameTooltip:AddLine("  " .. ns.T("NONE_ACTIVE"), 0.55, 0.55, 0.60)
         end
 
-        if (e.state == "NEEDS_BUFF" or e.state == "EXPIRING") and e.leftSpell then
+        if (e.state == "NEEDS_BUFF" or e.state == "EXPIRING" or e.state == "WRONG_BUFF") and e.leftSpell then
             GameTooltip:AddLine(" ")
             GameTooltip:AddLine(ns.T("NEXT_CAST_LEFT", e.leftDisplay or e.leftSpell), 0.35, 0.90, 1.0)
             if e.rightSpell and e.rightSpell ~= e.leftSpell then
@@ -792,7 +793,7 @@ function BuffGrid:Refresh()
                 greenCount = greenCount + 1
             end
         end
-        if not hideGreen or (e.state == "NEEDS_BUFF" or e.state == "EXPIRING") then
+        if not hideGreen or (e.state == "NEEDS_BUFF" or e.state == "EXPIRING" or e.state == "WRONG_BUFF") then
             displayEntries[#displayEntries + 1] = e
         end
     end
@@ -891,7 +892,7 @@ function BuffGrid:Refresh()
 
             btn:SetAlpha((e.inRange == false or e.state == "DEAD" or e.state == "OFFLINE") and 0.50 or 1.0)
 
-            if not nextAutoEntry and (e.state == "NEEDS_BUFF" or e.state == "EXPIRING") and e.leftSpell and e.inRange ~= false then
+            if not nextAutoEntry and (e.state == "NEEDS_BUFF" or e.state == "EXPIRING" or e.state == "WRONG_BUFF") and e.leftSpell and e.inRange ~= false then
                 nextAutoEntry = e
             end
 
@@ -907,7 +908,7 @@ function BuffGrid:Refresh()
                     btn:SetPoint("TOPLEFT", gridContainer, "TOPLEFT", col * (tileSize + spacing), -row * (tileSize + spacing))
                 end
 
-                if (e.state == "NEEDS_BUFF" or e.state == "EXPIRING") and e.leftSpell and not e.isSimulated then
+                if (e.state == "NEEDS_BUFF" or e.state == "EXPIRING" or e.state == "WRONG_BUFF") and e.leftSpell and not e.isSimulated then
                     SetAttrIfChanged(btn, "type1", "spell")
                     SetAttrIfChanged(btn, "unit1", e.unit)
                     SetAttrIfChanged(btn, "spell1", e.leftSpell)
@@ -964,8 +965,13 @@ function BuffGrid:Refresh()
         autoButton.targetName = nextAutoEntry.shortName
         autoButton.targetSpell = nextAutoEntry.leftSpell
         autoButton.targetDisplay = nextAutoEntry.leftDisplay or nextAutoEntry.leftSpell
-        autoButton:SetBackdropColor(0.55, 0.14, 0.16, 0.95)
-        autoButton:SetBackdropBorderColor(1.0, 0.35, 0.35, 1.0)
+        if nextAutoEntry.state == "NEEDS_BUFF" then
+            autoButton:SetBackdropColor(0.55, 0.14, 0.16, 0.95)
+            autoButton:SetBackdropBorderColor(1.0, 0.35, 0.35, 1.0)
+        else
+            autoButton:SetBackdropColor(0.45, 0.32, 0.04, 0.95)
+            autoButton:SetBackdropBorderColor(0.98, 0.82, 0.14, 1.0)
+        end
         if not inCombat and not nextAutoEntry.isSimulated then
             autoButton:SetAttribute("type1", "spell")
             autoButton:SetAttribute("unit1", nextAutoEntry.unit)

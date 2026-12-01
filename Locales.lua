@@ -85,6 +85,7 @@ L.es = {
     -- Grid & Unit Status
     STATUS_NEEDS_BUFF = "Necesita bendición",
     STATUS_EXPIRING = "Por expirar",
+    STATUS_WRONG_BUFF = "Tu bendición no es la prioritaria",
     STATUS_BUFFED_ME = "Tu bufo activo en su puesto de rotación",
     STATUS_ALL_BUFFED = "Ya tiene todos los bufos",
     STATUS_DEAD = "Muerto",
@@ -232,6 +233,7 @@ L.en = {
 
     STATUS_NEEDS_BUFF = "Needs blessing",
     STATUS_EXPIRING = "Expiring soon",
+    STATUS_WRONG_BUFF = "Your active buff is not priority",
     STATUS_BUFFED_ME = "Your buff active in rotation slot",
     STATUS_ALL_BUFFED = "Has all priority buffs",
     STATUS_DEAD = "Dead",
