@@ -35,21 +35,79 @@ for idx, classFile in ipairs(Data.CLASS_ORDER) do
     Data.CLASS_INDEX[classFile] = idx
 end
 
--- Exact user-specified default priority order per class
+Data.ROLE_ORDER = { "TANK", "HEALER", "DAMAGER" }
+
+Data.ROLE_META = {
+    TANK    = { localeKey = "ROLE_TANK",    color = { 0.35, 0.72, 1.00 }, icon = "Interface\\Icons\\Ability_Warrior_DefensiveStance" },
+    HEALER  = { localeKey = "ROLE_HEALER",  color = { 0.30, 0.92, 0.45 }, icon = "Interface\\Icons\\Spell_Holy_FlashHeal" },
+    DAMAGER = { localeKey = "ROLE_DAMAGER", color = { 1.00, 0.42, 0.38 }, icon = "Interface\\Icons\\Ability_DualWield" },
+}
+
+Data.CLASS_ROLES = {
+    WARLOCK = { "DAMAGER" },
+    MAGE    = { "DAMAGER" },
+    PRIEST  = { "HEALER", "DAMAGER" },
+    WARRIOR = { "TANK", "DAMAGER" },
+    PALADIN = { "TANK", "HEALER", "DAMAGER" },
+    ROGUE   = { "DAMAGER" },
+    DRUID   = { "TANK", "HEALER", "DAMAGER" },
+    SHAMAN  = { "HEALER", "DAMAGER" },
+    HUNTER  = { "DAMAGER" },
+}
+
+Data.CLASS_DEFAULT_ROLE = {
+    WARLOCK = "DAMAGER",
+    MAGE    = "DAMAGER",
+    PRIEST  = "HEALER",
+    WARRIOR = "DAMAGER",
+    PALADIN = "DAMAGER",
+    ROGUE   = "DAMAGER",
+    DRUID   = "HEALER",
+    SHAMAN  = "HEALER",
+    HUNTER  = "DAMAGER",
+}
+
+function Data.ResolveClassRole(classFile, role)
+    local c = classFile or "WARRIOR"
+    local validRoles = Data.CLASS_ROLES[c]
+    if validRoles and role then
+        for _, r in ipairs(validRoles) do
+            if r == role then
+                return role
+            end
+        end
+    end
+    return Data.CLASS_DEFAULT_ROLE[c] or "DAMAGER"
+end
+
+function Data.GetPriorityKey(classFile, role)
+    local c = classFile or "WARRIOR"
+    local r = Data.ResolveClassRole(c, role)
+    return c .. "_" .. r
+end
+
+-- Exact default priority order per class & role (only Kings, Wisdom, Might exist)
 Data.DEFAULT_PRIORITIES = {
-    WARLOCK = { "KINGS", "WISDOM", "MIGHT" },
-    MAGE    = { "WISDOM", "KINGS", "MIGHT" },
-    PRIEST  = { "WISDOM", "KINGS", "MIGHT" },
-    WARRIOR = { "KINGS", "MIGHT", "WISDOM" },
-    PALADIN = { "KINGS", "MIGHT", "WISDOM" },
-    ROGUE   = { "KINGS", "MIGHT", "WISDOM" },
-    DRUID   = { "KINGS", "MIGHT", "WISDOM" },
-    SHAMAN  = { "KINGS", "WISDOM", "MIGHT" },
-    HUNTER  = { "KINGS", "MIGHT", "WISDOM" },
+    WARLOCK_DAMAGER = { "KINGS", "WISDOM", "MIGHT" },
+    MAGE_DAMAGER    = { "WISDOM", "KINGS", "MIGHT" },
+    PRIEST_HEALER   = { "WISDOM", "KINGS", "MIGHT" },
+    PRIEST_DAMAGER  = { "WISDOM", "KINGS", "MIGHT" },
+    WARRIOR_TANK    = { "KINGS", "MIGHT", "WISDOM" },
+    WARRIOR_DAMAGER = { "MIGHT", "KINGS", "WISDOM" },
+    PALADIN_TANK    = { "KINGS", "WISDOM", "MIGHT" },
+    PALADIN_HEALER  = { "WISDOM", "KINGS", "MIGHT" },
+    PALADIN_DAMAGER = { "MIGHT", "KINGS", "WISDOM" },
+    ROGUE_DAMAGER   = { "KINGS", "MIGHT", "WISDOM" },
+    DRUID_TANK      = { "KINGS", "MIGHT", "WISDOM" },
+    DRUID_HEALER    = { "WISDOM", "KINGS", "MIGHT" },
+    DRUID_DAMAGER   = { "KINGS", "MIGHT", "WISDOM" },
+    SHAMAN_HEALER   = { "WISDOM", "KINGS", "MIGHT" },
+    SHAMAN_DAMAGER  = { "KINGS", "WISDOM", "MIGHT" },
+    HUNTER_DAMAGER  = { "KINGS", "MIGHT", "WISDOM" },
 }
 
 -- Blessing definitions (highest rank first so we always cast the best learned rank)
-Data.BUFF_ORDER = { "KINGS", "WISDOM", "MIGHT", "SALVATION", "LIGHT", "SANCTUARY" }
+Data.BUFF_ORDER = { "KINGS", "WISDOM", "MIGHT" }
 Data.CORE_BUFFS = { "KINGS", "WISDOM", "MIGHT" }
 
 Data.BUFFS = {
@@ -86,39 +144,6 @@ Data.BUFFS = {
         normalRanks = { 27140, 25291, 19838, 19837, 19836, 19835, 19834, 19740 },
         greaterRanks = { 27141, 25916, 25782 },
         altNamesSpellIDs = { 425600 }, -- Horn of Lordaeron compatibility if present
-    },
-    SALVATION = {
-        key = "SALVATION",
-        localeKey = "BUFF_SALVATION",
-        shortES = "V",
-        shortEN = "V",
-        color = { 0.78, 0.56, 0.96 },
-        fallbackIcon = "Interface\\Icons\\Spell_Holy_SealOfSalvation",
-        greaterIcon = "Interface\\Icons\\Spell_Holy_GreaterBlessingofSalvation",
-        normalRanks = { 1038 },
-        greaterRanks = { 25895 },
-    },
-    LIGHT = {
-        key = "LIGHT",
-        localeKey = "BUFF_LIGHT",
-        shortES = "L",
-        shortEN = "L",
-        color = { 1.00, 0.92, 0.52 },
-        fallbackIcon = "Interface\\Icons\\Spell_Holy_PrayerOfHealing02",
-        greaterIcon = "Interface\\Icons\\Spell_Holy_GreaterBlessingofLight",
-        normalRanks = { 27144, 19979, 19978, 19977 },
-        greaterRanks = { 27145, 25890 },
-    },
-    SANCTUARY = {
-        key = "SANCTUARY",
-        localeKey = "BUFF_SANCTUARY",
-        shortES = "T",
-        shortEN = "N",
-        color = { 0.60, 0.88, 0.62 },
-        fallbackIcon = "Interface\\Icons\\Spell_Nature_LightningShield",
-        greaterIcon = "Interface\\Icons\\Spell_Holy_GreaterBlessingofSanctuary",
-        normalRanks = { 27168, 20914, 20913, 20912, 20911 },
-        greaterRanks = { 27169, 25899 },
     },
 }
 
@@ -246,13 +271,26 @@ Data.SHORT_BLESSING_IDS = {
 
 function Data.CopyDefaultPriorities()
     local copy = {}
-    for classFile, list in pairs(Data.DEFAULT_PRIORITIES) do
-        copy[classFile] = {}
+    for prioKey, list in pairs(Data.DEFAULT_PRIORITIES) do
+        copy[prioKey] = {}
         for i, buffKey in ipairs(list) do
-            copy[classFile][i] = buffKey
+            copy[prioKey][i] = buffKey
         end
     end
     return copy
+end
+
+function Data.GetPrioritiesForClassRole(db, classFile, role)
+    local prioKey = Data.GetPriorityKey(classFile, role)
+    return (db and db.priorities and db.priorities[prioKey])
+        or Data.DEFAULT_PRIORITIES[prioKey]
+        or Data.DEFAULT_PRIORITIES.WARRIOR_DAMAGER
+end
+
+function Data.GetRoleDisplayName(role)
+    local meta = Data.ROLE_META[role]
+    if not meta then return tostring(role or "") end
+    return ns.T(meta.localeKey)
 end
 
 function Data.GetBuffShortTag(buffKey)

@@ -274,7 +274,8 @@ local function CreateTile(index)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         local cMeta = Data.CLASS_META[e.classFile]
         local cc = cMeta and cMeta.color or { 1, 1, 1 }
-        GameTooltip:AddLine(string.format("%s (%s)", e.name, Data.GetClassDisplayName(e.classFile)), cc[1], cc[2], cc[3])
+        local roleStr = e.role and (" - " .. Data.GetRoleDisplayName(e.role)) or ""
+        GameTooltip:AddLine(string.format("%s (%s%s)", e.name, Data.GetClassDisplayName(e.classFile), roleStr), cc[1], cc[2], cc[3])
 
         local statusStr = ns.T("STATUS_" .. (e.state == "GREEN_MINE" and "BUFFED_ME" or e.state == "GREEN_ALL" and "ALL_BUFFED" or e.state))
         if e.state == "GREEN_MINE" or e.state == "GREEN_ALL" then
@@ -812,7 +813,17 @@ function BuffGrid:Refresh()
             btn.classBar:SetVertexColor(cc[1], cc[2], cc[3], 1.0)
 
             local palette = STATE_COLORS[e.state] or STATE_COLORS.NO_KNOWN
-            btn:SetBackdropColor(unpack(palette.bg))
+            local isOutOfRange = (e.inRange == false and e.state ~= "DEAD" and e.state ~= "OFFLINE")
+            if isOutOfRange then
+                -- Grayish tile interior when out of range, keeping the state border (red if missing blessing)
+                if e.state == "NEEDS_BUFF" then
+                    btn:SetBackdropColor(0.22, 0.14, 0.14, 0.90)
+                else
+                    btn:SetBackdropColor(0.18, 0.18, 0.20, 0.90)
+                end
+            else
+                btn:SetBackdropColor(unpack(palette.bg))
+            end
             btn:SetBackdropBorderColor(unpack(palette.border))
 
             local isGreen = (e.state == "GREEN_MINE" or e.state == "GREEN_ALL")
@@ -827,11 +838,17 @@ function BuffGrid:Refresh()
             end
             if e.icon then
                 btn.icon:SetTexture(e.icon)
-                btn.icon:SetDesaturated(e.state == "DEAD" or e.state == "OFFLINE")
+                btn.icon:SetDesaturated(e.state == "DEAD" or e.state == "OFFLINE" or isOutOfRange)
+                if isOutOfRange then
+                    btn.icon:SetVertexColor(0.72, 0.72, 0.72, 1.0)
+                else
+                    btn.icon:SetVertexColor(1.0, 1.0, 1.0, 1.0)
+                end
                 btn.icon:Show()
             elseif cMeta then
                 btn.icon:SetTexture(cMeta.icon)
                 btn.icon:SetDesaturated(true)
+                btn.icon:SetVertexColor(1.0, 1.0, 1.0, 1.0)
                 btn.icon:Show()
             else
                 btn.icon:Hide()
@@ -890,7 +907,13 @@ function BuffGrid:Refresh()
                 end
             end
 
-            btn:SetAlpha((e.inRange == false or e.state == "DEAD" or e.state == "OFFLINE") and 0.50 or 1.0)
+            if e.state == "DEAD" or e.state == "OFFLINE" then
+                btn:SetAlpha(0.50)
+            elseif isOutOfRange then
+                btn:SetAlpha(0.78)
+            else
+                btn:SetAlpha(1.0)
+            end
 
             if not nextAutoEntry and (e.state == "NEEDS_BUFF" or e.state == "EXPIRING" or e.state == "WRONG_BUFF") and e.leftSpell and e.inRange ~= false then
                 nextAutoEntry = e

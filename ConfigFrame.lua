@@ -4,6 +4,7 @@ local ConfigFrame = {}
 ns.ConfigFrame = ConfigFrame
 
 local Data = ns.Data
+local unpack = _G.unpack or table.unpack
 local TOOLTIP_BG = "Interface\\Tooltips\\UI-Tooltip-Background"
 local TOOLTIP_BORDER = "Interface\\Tooltips\\UI-Tooltip-Border"
 local STATUSBAR_TEX = "Interface\\TargetingFrame\\UI-StatusBar"
@@ -14,7 +15,7 @@ local blizzPanel = nil
 local settingsCategory = nil
 local refreshCallbacks = {}
 
-local PRIORITY_CHOICES = { "KINGS", "WISDOM", "MIGHT", "SALVATION", "LIGHT", "SANCTUARY", "NONE" }
+local PRIORITY_CHOICES = { "KINGS", "WISDOM", "MIGHT", "NONE" }
 
 local function StylePanel(f, bgR, bgG, bgB, bgA, brR, brG, brB, brA, edgeSize, inset)
     local pad = inset or 2
@@ -174,68 +175,110 @@ local function BuildPrioritiesTab(panel)
     hint:SetPoint("TOPRIGHT", desc, "BOTTOMRIGHT", 0, -4)
     hint:SetJustifyH("LEFT")
 
-    local rows = {}
-    local startY = -58
+    local scrollFrame = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
+    scrollFrame:SetPoint("TOPLEFT", 8, -54)
+    scrollFrame:SetPoint("BOTTOMRIGHT", -28, 40)
 
-    for idx, classFile in ipairs(Data.CLASS_ORDER) do
-        local row = CreateFrame("Frame", nil, panel, "BackdropTemplate")
-        row:SetPoint("TOPLEFT", 12, startY - (idx - 1) * 34)
-        row:SetPoint("TOPRIGHT", -12, startY - (idx - 1) * 34)
-        row:SetHeight(30)
+    local content = CreateFrame("Frame", nil, scrollFrame)
+    content:SetSize(506, 100)
+    scrollFrame:SetScrollChild(content)
+
+    local rows = {}
+    local rowEntries = {}
+    for _, classFile in ipairs(Data.CLASS_ORDER) do
+        local roles = Data.CLASS_ROLES[classFile] or { "DAMAGER" }
+        for _, role in ipairs(roles) do
+            rowEntries[#rowEntries + 1] = {
+                classFile = classFile,
+                role = role,
+                prioKey = Data.GetPriorityKey(classFile, role),
+            }
+        end
+    end
+
+    for idx, info in ipairs(rowEntries) do
+        local classFile = info.classFile
+        local role = info.role
+        local prioKey = info.prioKey
+
+        local row = CreateFrame("Frame", nil, content, "BackdropTemplate")
+        row:SetPoint("TOPLEFT", 4, -(idx - 1) * 32)
+        row:SetPoint("TOPRIGHT", -4, -(idx - 1) * 32)
+        row:SetHeight(28)
         StylePanel(row, 0.12, 0.11, 0.10, 0.90, 0.48, 0.42, 0.32, 0.78, 8, 2)
 
         local cMeta = Data.CLASS_META[classFile]
+        local rMeta = Data.ROLE_META[role]
         local cIcon = row:CreateTexture(nil, "ARTWORK")
-        cIcon:SetSize(20, 20)
+        cIcon:SetSize(18, 18)
         cIcon:SetPoint("LEFT", 6, 0)
         cIcon:SetTexture(cMeta.icon)
         cIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 
         local cName = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        cName:SetPoint("LEFT", cIcon, "RIGHT", 8, 0)
-        cName:SetWidth(90)
+        cName:SetPoint("LEFT", cIcon, "RIGHT", 6, 0)
+        cName:SetWidth(68)
         cName:SetJustifyH("LEFT")
         cName:SetTextColor(cMeta.color[1], cMeta.color[2], cMeta.color[3])
 
+        local rName = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        rName:SetPoint("LEFT", cName, "RIGHT", 2, 0)
+        rName:SetWidth(46)
+        rName:SetJustifyH("LEFT")
+        if rMeta and rMeta.color then
+            rName:SetTextColor(rMeta.color[1], rMeta.color[2], rMeta.color[3])
+        end
+
         row.pills = {}
-        local baseX = 132
+        local baseX = 148
 
         for slot = 1, 3 do
-            local pill = MakeButton(row, 110, 22, "", function()
-                local list = PaladinBuffsForeverDB.priorities[classFile]
+            local pill = MakeButton(row, 96, 21, "", function()
+                local list = PaladinBuffsForeverDB.priorities[prioKey]
+                if not list then
+                    list = { unpack(Data.DEFAULT_PRIORITIES[prioKey] or { "KINGS", "WISDOM", "MIGHT" }) }
+                    PaladinBuffsForeverDB.priorities[prioKey] = list
+                end
                 list[slot] = CycleValue(PRIORITY_CHOICES, list[slot])
                 ConfigFrame:RefreshValues()
                 if ns.BuffGrid then ns.BuffGrid:Refresh() end
             end)
-            pill:SetPoint("LEFT", baseX + (slot - 1) * 140, 0)
+            pill:SetPoint("LEFT", baseX + (slot - 1) * 124, 0)
 
             local pIcon = pill:CreateTexture(nil, "ARTWORK")
-            pIcon:SetSize(16, 16)
+            pIcon:SetSize(14, 14)
             pIcon:SetPoint("LEFT", 4, 0)
             pIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
             pill.icon = pIcon
 
             pill.label:ClearAllPoints()
-            pill.label:SetPoint("LEFT", pIcon, "RIGHT", 5, 0)
-            pill.label:SetPoint("RIGHT", -4, 0)
+            pill.label:SetPoint("LEFT", pIcon, "RIGHT", 4, 0)
+            pill.label:SetPoint("RIGHT", -3, 0)
             pill.label:SetJustifyH("LEFT")
 
             row.pills[slot] = pill
 
             if slot < 3 then
-                local swapBtn = MakePanelButton(row, 24, 22, "<>", function()
-                    local list = PaladinBuffsForeverDB.priorities[classFile]
+                local swapBtn = MakePanelButton(row, 22, 21, "<>", function()
+                    local list = PaladinBuffsForeverDB.priorities[prioKey]
+                    if not list then
+                        list = { unpack(Data.DEFAULT_PRIORITIES[prioKey] or { "KINGS", "WISDOM", "MIGHT" }) }
+                        PaladinBuffsForeverDB.priorities[prioKey] = list
+                    end
                     list[slot], list[slot + 1] = list[slot + 1], list[slot]
                     ConfigFrame:RefreshValues()
                     if ns.BuffGrid then ns.BuffGrid:Refresh() end
                 end)
-                swapBtn:SetPoint("LEFT", pill, "RIGHT", 4, 0)
+                swapBtn:SetPoint("LEFT", pill, "RIGHT", 3, 0)
             end
         end
 
-        rows[classFile] = row
-        rows[classFile].classLabel = cName
+        rows[prioKey] = row
+        rows[prioKey].classLabel = cName
+        rows[prioKey].roleLabel = rName
     end
+
+    content:SetHeight(math.max(100, #rowEntries * 32 + 4))
 
     local resetBtn = MakePanelButton(panel, 170, 24, "", function()
         PaladinBuffsForeverDB.priorities = Data.CopyDefaultPriorities()
@@ -249,11 +292,11 @@ local function BuildPrioritiesTab(panel)
         desc:SetText(ns.T("CFG_PRIO_DESC"))
         hint:SetText(ns.T("CFG_PRIO_HINT"))
         resetBtn.label:SetText(ns.T("CFG_RESET_DEFAULTS"))
-        for _, classFile in ipairs(Data.CLASS_ORDER) do
-            local r = rows[classFile]
-            r.classLabel:SetText(Data.GetClassDisplayName(classFile))
-            local list = (PaladinBuffsForeverDB and PaladinBuffsForeverDB.priorities and PaladinBuffsForeverDB.priorities[classFile])
-                or Data.DEFAULT_PRIORITIES[classFile]
+        for _, info in ipairs(rowEntries) do
+            local r = rows[info.prioKey]
+            r.classLabel:SetText(Data.GetClassDisplayName(info.classFile))
+            r.roleLabel:SetText(Data.GetRoleDisplayName(info.role))
+            local list = Data.GetPrioritiesForClassRole(PaladinBuffsForeverDB, info.classFile, info.role)
             for slot = 1, 3 do
                 local bKey = list[slot] or "NONE"
                 local pill = r.pills[slot]

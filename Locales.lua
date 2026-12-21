@@ -71,6 +71,11 @@ L.es = {
     RF_MODE_ALWAYS = "Siempre visible",
     RF_MODE_OFF = "Desactivado",
 
+    -- Roles
+    ROLE_TANK = "Tanque",
+    ROLE_HEALER = "Healer",
+    ROLE_DAMAGER = "DPS",
+
     -- Classes
     CLASS_WARLOCK = "Brujo",
     CLASS_MAGE = "Mago",
@@ -112,7 +117,7 @@ L.es = {
     TAB_UI = "Interfaz",
     TAB_AURA = "Aura y Hechizos",
 
-    CFG_PRIO_DESC = "Configura el orden de prioridad (1º -> 2º -> 3º) por clase. Si otro paladín ya aplicó un bufo, el addon rotará automáticamente al siguiente.",
+    CFG_PRIO_DESC = "Configura el orden de prioridad (1º -> 2º -> 3º) por clase y rol (Tanque / Healer / DPS). Si otro paladín ya aplicó un bufo, el addon rotará automáticamente al siguiente.",
     CFG_PRIO_HINT = "Haz clic en una insignia para cambiar el bufo o usa < > para intercambiar el orden.",
     CFG_RESET_DEFAULTS = "Restaurar por defecto",
     CFG_DEFAULTS_RESTORED = "Prioridades restauradas a los valores por defecto.",
@@ -221,6 +226,10 @@ L.en = {
     RF_MODE_ALWAYS = "Always show",
     RF_MODE_OFF = "Disabled",
 
+    ROLE_TANK = "Tank",
+    ROLE_HEALER = "Healer",
+    ROLE_DAMAGER = "DPS",
+
     CLASS_WARLOCK = "Warlock",
     CLASS_MAGE = "Mage",
     CLASS_PRIEST = "Priest",
@@ -259,7 +268,7 @@ L.en = {
     TAB_UI = "Interface",
     TAB_AURA = "Aura & Casting",
 
-    CFG_PRIO_DESC = "Configure priority order (1st -> 2nd -> 3rd) per class. When another Paladin already applied a buff, the addon automatically rotates to the next one.",
+    CFG_PRIO_DESC = "Configure priority order (1st -> 2nd -> 3rd) per class & role (Tank / Healer / DPS). When another Paladin already applied a buff, the addon automatically rotates to the next one.",
     CFG_PRIO_HINT = "Click a badge to change the blessing or use < > to swap priority order.",
     CFG_RESET_DEFAULTS = "Reset to Defaults",
     CFG_DEFAULTS_RESTORED = "Priorities restored to defaults.",

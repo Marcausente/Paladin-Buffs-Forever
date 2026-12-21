@@ -208,21 +208,23 @@ function Scanner:GetCastSpells(buffKey)
 
     local useGreater = (preferGreater or autoGreaterRaid) and great and (hasReagent or not norm)
 
-    local leftSpell, rightSpell, leftIcon, leftIsGreater, rightIsGreater
+    local leftSpell, rightSpell, leftIcon, leftIsGreater, rightIsGreater, leftSpellID
     if useGreater then
         leftSpell = great.name
+        leftSpellID = great.spellID
         leftIcon = great.icon
         leftIsGreater = true
         rightSpell = norm and norm.name or great.name
         rightIsGreater = (norm == nil)
     else
         leftSpell = norm and norm.name or (great and great.name)
+        leftSpellID = (norm and norm.spellID) or (great and great.spellID)
         leftIcon = (norm and norm.icon) or (great and great.icon)
         leftIsGreater = (norm == nil and great ~= nil)
         rightSpell = (great and hasReagent) and great.name or (norm and norm.name)
         rightIsGreater = (great ~= nil and hasReagent) or (norm == nil and great ~= nil)
     end
-    return leftSpell, rightSpell, leftIcon, leftIsGreater, rightIsGreater
+    return leftSpell, rightSpell, leftIcon, leftIsGreater, rightIsGreater, leftSpellID
 end
 
 -- Remember clicks / spellcasts so combat or secret-aura windows stay accurate
@@ -910,14 +912,88 @@ function Scanner:ScanPlayerRF()
     }
 end
 
--- Evaluate a single unit against configured class priorities
-function Scanner:EvaluateUnit(unit, classFile, name, shortName, subgroup, isDead, isOffline, preScannedBuffs, isSimulated, classCtx)
+-- Role-identifying spell IDs for hybrid classes when UnitGroupRolesAssigned is NONE
+local ROLE_AURA_SPELLS = {
+    -- Druid
+    [5487]    = "TANK",    -- Bear Form
+    [9634]    = "TANK",    -- Dire Bear Form
+    [768]     = "DAMAGER", -- Cat Form
+    [24858]   = "DAMAGER", -- Moonkin Form
+    [24907]   = "DAMAGER", -- Moonkin Aura
+    [33891]   = "HEALER",  -- Tree of Life
+    [65139]   = "HEALER",  -- Tree of Life (alt)
+    -- Paladin
+    [25780]   = "TANK",    -- Righteous Fury
+    [1311656] = "TANK",    -- Seal of Fury
+    -- Priest
+    [15473]   = "DAMAGER", -- Shadowform
+    [15286]   = "DAMAGER", -- Vampiric Embrace
+}
+
+-- Detect unit role ("TANK", "HEALER", or "DAMAGER")
+function Scanner:DetectUnitRole(unit, classFile, raidIndex)
+    local c = classFile or "WARRIOR"
+
+    -- 1. Explicit Dungeon/Raid role assignment
+    local assigned = API.UnitGroupRolesAssigned(unit)
+    if assigned == "TANK" or assigned == "HEALER" or assigned == "DAMAGER" then
+        return Data.ResolveClassRole(c, assigned)
+    end
+
+    if raidIndex and IsInRaid() then
+        local raidRole = select(10, GetRaidRosterInfo(raidIndex))
+        if API.CleanString(raidRole) == "MAINTANK" then
+            return Data.ResolveClassRole(c, "TANK")
+        end
+    end
+
+    -- 2. Player's own specialization / tank detection
+    if API.UnitIsPlayer(unit, "player") then
+        local specRole = API.GetPlayerSpecRole()
+        if specRole == "TANK" or specRole == "HEALER" or specRole == "DAMAGER" then
+            return Data.ResolveClassRole(c, specRole)
+        end
+        if c == "PALADIN" and self:IsPlayerTank(false, false) then
+            return "TANK"
+        end
+    end
+
+    -- 3. Pure DPS classes
+    if c == "WARLOCK" or c == "MAGE" or c == "ROGUE" or c == "HUNTER" then
+        return "DAMAGER"
+    end
+
+    -- 4. Buff / Shapeshift / PowerType heuristics for hybrids
+    for i = 1, 64 do
+        local aura = API.GetHelpfulAuraByIndex(unit, i)
+        if not aura then break end
+        if not aura.restricted and aura.spellId and aura.spellId > 0 then
+            local inferred = ROLE_AURA_SPELLS[aura.spellId]
+            if inferred then
+                return Data.ResolveClassRole(c, inferred)
+            end
+        end
+    end
+
+    if c == "DRUID" then
+        local pType = API.UnitPowerType(unit)
+        if pType == 1 then
+            return "TANK"
+        elseif pType == 3 then
+            return "DAMAGER"
+        end
+    end
+
+    return Data.CLASS_DEFAULT_ROLE[c] or "DAMAGER"
+end
+
+-- Evaluate a single unit against configured class & role priorities
+function Scanner:EvaluateUnit(unit, classFile, name, shortName, subgroup, isDead, isOffline, preScannedBuffs, isSimulated, classCtx, role)
     local db = PaladinBuffsForeverDB
     local threshold = ((db and db.settings and db.settings.refreshMinutes) or 5) * 60
     local reprioritizeOnDrop = db and db.settings and db.settings.reprioritizeOnHigherDrop
-    local priorities = (db and db.priorities and db.priorities[classFile])
-        or Data.DEFAULT_PRIORITIES[classFile]
-        or Data.DEFAULT_PRIORITIES.WARRIOR
+    local resolvedRole = Data.ResolveClassRole(classFile, role)
+    local priorities = Data.GetPrioritiesForClassRole(db, classFile, resolvedRole)
 
     local activeBuffs = preScannedBuffs or self:ScanUnitBlessings(unit)
     local function CanCastOrSim(buffKey)
@@ -931,6 +1007,7 @@ function Scanner:EvaluateUnit(unit, classFile, name, shortName, subgroup, isDead
         name = name or shortName or unit,
         shortName = shortName or name or unit,
         classFile = classFile or "WARRIOR",
+        role = resolvedRole,
         subgroup = subgroup or 1,
         isDead = isDead and true or false,
         isOffline = isOffline and true or false,
@@ -1059,7 +1136,7 @@ function Scanner:EvaluateUnit(unit, classFile, name, shortName, subgroup, isDead
     end
 
     if entry.recommendedBuff and entry.recommendedBuff ~= "NONE" then
-        local leftSpell, rightSpell, icon, leftIsGreater, rightIsGreater = self:GetCastSpells(entry.recommendedBuff)
+        local leftSpell, rightSpell, icon, leftIsGreater, rightIsGreater, leftSpellID = self:GetCastSpells(entry.recommendedBuff)
         if isSimulated and not leftSpell then
             leftSpell = Data.GetFullBuffDisplayName(entry.recommendedBuff, false)
             rightSpell = leftSpell
@@ -1070,12 +1147,28 @@ function Scanner:EvaluateUnit(unit, classFile, name, shortName, subgroup, isDead
         entry.rightDisplay = Data.GetFullBuffDisplayName(entry.recommendedBuff, rightIsGreater)
         entry.icon = icon or self:GetBuffIcon(entry.recommendedBuff)
 
-        -- Range check using the spell we would cast
-        if not isSimulated and unit ~= "player" and leftSpell then
-            local inRange = API.IsSpellInRange(leftSpell, unit)
-            if inRange == nil then
-                inRange = API.UnitInRange(unit)
+        -- Range check using the spell we would cast (plus UnitIsVisible fallback for far/cross-zone units)
+        if not isSimulated and unit ~= "player" then
+            if not API.UnitIsVisible(unit) then
+                entry.inRange = false
+            else
+                local inRange = leftSpell and API.IsSpellInRange(leftSpell, unit)
+                if inRange == nil and leftSpellID then
+                    inRange = API.IsSpellInRange(leftSpellID, unit)
+                end
+                if inRange == nil then
+                    inRange = API.UnitInRange(unit)
+                end
+                if inRange ~= nil then
+                    entry.inRange = inRange
+                end
             end
+        end
+    elseif not isSimulated and unit ~= "player" then
+        if not API.UnitIsVisible(unit) then
+            entry.inRange = false
+        else
+            local inRange = API.UnitInRange(unit)
             if inRange ~= nil then
                 entry.inRange = inRange
             end
@@ -1088,16 +1181,17 @@ end
 -- Build simulated raid entries for Test Mode
 function Scanner:BuildTestRoster()
     local testSpecs = {
-        { name = "Arthas",   class = "PALADIN",   group = 1, buffs = { KINGS = { byPlayer = true, remaining = 3420 } } },
-        { name = "Bolvar",   class = "WARRIOR",   group = 1, buffs = {} },
-        { name = "Jaina",    class = "MAGE",      group = 1, buffs = { WISDOM = { byPlayer = false, remaining = 2900 } } },
-        { name = "Anduin",   class = "PRIEST",    group = 1, buffs = { WISDOM = { byPlayer = true, remaining = 180 } } },
-        { name = "Valeera",  class = "ROGUE",     group = 1, buffs = { KINGS = { byPlayer = false, remaining = 2400 }, MIGHT = { byPlayer = false, remaining = 2400 }, WISDOM = { byPlayer = false, remaining = 2400 } } },
-        { name = "Guldan",   class = "WARLOCK",   group = 2, buffs = { KINGS = { byPlayer = false, remaining = 3100 } } },
-        { name = "Malfurion",class = "DRUID",     group = 2, buffs = { KINGS = { byPlayer = true, remaining = 3500 } } },
-        { name = "Thrall",   class = "SHAMAN",    group = 2, buffs = {} },
-        { name = "Rexxar",   class = "HUNTER",    group = 2, buffs = { KINGS = { byPlayer = false, remaining = 2200 }, MIGHT = { byPlayer = true, remaining = 3100 } } },
-        { name = "Varian",   class = "WARRIOR",   group = 2, buffs = {}, dead = true },
+        { name = "Arthas",   class = "PALADIN",   role = "TANK",    group = 1, buffs = { KINGS = { byPlayer = true, remaining = 3420 } } },
+        { name = "Bolvar",   class = "WARRIOR",   role = "TANK",    group = 1, buffs = {} },
+        { name = "Jaina",    class = "MAGE",      role = "DAMAGER", group = 1, buffs = { WISDOM = { byPlayer = false, remaining = 2900 } } },
+        { name = "Anduin",   class = "PRIEST",    role = "HEALER",  group = 1, buffs = { WISDOM = { byPlayer = true, remaining = 180 } } },
+        { name = "Valeera",  class = "ROGUE",     role = "DAMAGER", group = 1, buffs = { KINGS = { byPlayer = false, remaining = 2400 }, MIGHT = { byPlayer = false, remaining = 2400 }, WISDOM = { byPlayer = false, remaining = 2400 } } },
+        { name = "Guldan",   class = "WARLOCK",   role = "DAMAGER", group = 2, buffs = { KINGS = { byPlayer = false, remaining = 3100 } } },
+        { name = "Malfurion",class = "DRUID",     role = "HEALER",  group = 2, buffs = { KINGS = { byPlayer = false, remaining = 3500 } } },
+        { name = "Broll",    class = "DRUID",     role = "TANK",    group = 2, buffs = {} },
+        { name = "Thrall",   class = "SHAMAN",    role = "HEALER",  group = 2, buffs = {} },
+        { name = "Rexxar",   class = "HUNTER",    role = "DAMAGER", group = 2, buffs = { KINGS = { byPlayer = false, remaining = 2200 }, MIGHT = { byPlayer = true, remaining = 3100 } } },
+        { name = "Varian",   class = "WARRIOR",   role = "DAMAGER", group = 2, buffs = {}, dead = true },
     }
 
     local list = {}
@@ -1112,7 +1206,9 @@ function Scanner:BuildTestRoster()
             spec.dead,
             false,
             spec.buffs,
-            true
+            true,
+            nil,
+            spec.role
         )
         evaluated.isSimulated = true
         list[#list + 1] = evaluated
@@ -1132,7 +1228,7 @@ function Scanner:ScanRoster()
         local rawUnits = {}
         local classContexts = {}
 
-        local function CollectUnit(unit, subgroup)
+        local function CollectUnit(unit, subgroup, raidIndex)
             if not API.UnitExists(unit) then return end
             local _, classFile = UnitClass(unit)
             classFile = API.CleanString(classFile) or "WARRIOR"
@@ -1141,10 +1237,12 @@ function Scanner:ScanRoster()
             local isDead = API.UnitIsDeadOrGhost(unit)
             local isOffline = not API.UnitIsConnected(unit)
             local scanned = (not isDead and not isOffline) and self:ScanUnitBlessings(unit) or {}
+            local role = (not isOffline) and self:DetectUnitRole(unit, classFile, raidIndex) or (Data.CLASS_DEFAULT_ROLE[classFile] or "DAMAGER")
 
             rawUnits[#rawUnits + 1] = {
                 unit = unit,
                 classFile = classFile,
+                role = role,
                 fullName = fullName,
                 shortName = shortName,
                 subgroup = subgroup,
@@ -1174,7 +1272,7 @@ function Scanner:ScanRoster()
             for i = 1, total do
                 local unit = "raid" .. i
                 local _, _, subgroup = GetRaidRosterInfo(i)
-                CollectUnit(unit, subgroup or 1)
+                CollectUnit(unit, subgroup or 1, i)
             end
         elseif IsInGroup() then
             CollectUnit("player", 1)
@@ -1189,7 +1287,7 @@ function Scanner:ScanRoster()
         for _, u in ipairs(rawUnits) do
             results[#results + 1] = self:EvaluateUnit(
                 u.unit, u.classFile, u.fullName, u.shortName, u.subgroup,
-                u.isDead, u.isOffline, u.scanned, false, classContexts[u.classFile]
+                u.isDead, u.isOffline, u.scanned, false, classContexts[u.classFile], u.role
             )
         end
     end

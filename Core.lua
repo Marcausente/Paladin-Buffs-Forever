@@ -149,6 +149,10 @@ local function EnsureInitialized()
             end
         end
     end
+    if not PaladinBuffsForeverDB.v6Migrated then
+        PaladinBuffsForeverDB.v6Migrated = true
+        PaladinBuffsForeverDB.priorities = Data.CopyDefaultPriorities()
+    end
     RegisterSlashCommands()
     Scanner:ScanKnownSpells()
     BuffGrid:Init()

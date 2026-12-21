@@ -244,6 +244,13 @@ function API.UnitGroupRolesAssigned(unit)
     return "NONE"
 end
 
+function API.UnitPowerType(unit)
+    if type(unit) ~= "string" or not _G.UnitPowerType then return nil end
+    local ok, powerType = pcall(_G.UnitPowerType, unit)
+    if ok then return API.CleanNumber(powerType) end
+    return nil
+end
+
 function API.GetPlayerSpecRole()
     local getSpec = (C_SpecializationInfo and C_SpecializationInfo.GetSpecialization) or _G.GetSpecialization
     local getInfo = (C_SpecializationInfo and C_SpecializationInfo.GetSpecializationInfo) or _G.GetSpecializationInfo
