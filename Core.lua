@@ -153,6 +153,14 @@ local function EnsureInitialized()
         PaladinBuffsForeverDB.v6Migrated = true
         PaladinBuffsForeverDB.priorities = Data.CopyDefaultPriorities()
     end
+    if not PaladinBuffsForeverDB.v7Migrated then
+        PaladinBuffsForeverDB.v7Migrated = true
+        PaladinBuffsForeverDB.auraPriorities = Data.CopyDefaultAuraPriorities()
+        local pref = PaladinBuffsForeverDB.settings.preferredAura
+        if pref and pref ~= "ANY" and not Data.AURAS[pref] then
+            PaladinBuffsForeverDB.settings.preferredAura = "ANY"
+        end
+    end
     RegisterSlashCommands()
     Scanner:ScanKnownSpells()
     BuffGrid:Init()

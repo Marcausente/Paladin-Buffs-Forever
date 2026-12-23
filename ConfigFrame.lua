@@ -415,7 +415,7 @@ local function BuildAuraTab(panel)
     prioDesc:SetWordWrap(true)
 
     local auraRows = {}
-    for slot = 1, 6 do
+    for slot = 1, 5 do
         local row = CreateFrame("Frame", nil, autoWrap, "BackdropTemplate")
         row:SetPoint("TOPLEFT", 2, -24 - (slot - 1) * 24)
         row:SetPoint("TOPRIGHT", -2, -24 - (slot - 1) * 24)
@@ -456,7 +456,7 @@ local function BuildAuraTab(panel)
         upBtn:SetPoint("LEFT", pill, "RIGHT", 6, 0)
 
         local downBtn = MakeButton(row, 26, 19, "v", function()
-            if slot < 6 then
+            if slot < 5 then
                 local list = PaladinBuffsForeverDB.auraPriorities
                 list[slot], list[slot + 1] = list[slot + 1], list[slot]
                 ConfigFrame:RefreshValues()
@@ -562,7 +562,7 @@ local function BuildAuraTab(panel)
         prioDesc:SetText(ns.T("CFG_AURA_PRIO_DESC"))
 
         local auraList = PaladinBuffsForeverDB.auraPriorities or Data.DEFAULT_AURA_PRIORITIES
-        for slot = 1, 6 do
+        for slot = 1, 5 do
             local key = auraList[slot] or "NONE"
             local r = auraRows[slot]
             r.pill.label:SetText(Data.GetAuraDisplayName(key))

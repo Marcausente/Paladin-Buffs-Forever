@@ -152,12 +152,9 @@ Data.AURA_ORDER = {
     "ANY",
     "DEVOTION",
     "RETRIBUTION",
-    "CONCENTRATION",
     "SHADOW_RES",
     "FROST_RES",
     "FIRE_RES",
-    "SANCTITY",
-    "CRUSADER",
 }
 
 Data.AURAS = {
@@ -172,12 +169,6 @@ Data.AURAS = {
         localeKey = "AURA_RETRIBUTION",
         icon = "Interface\\Icons\\Spell_Holy_AuraOfLight",
         ranks = { 1232703, 463621, 463620, 449669, 420998, 13008, 10301, 10300, 10299, 10298, 8990, 7294 },
-    },
-    CONCENTRATION = {
-        key = "CONCENTRATION",
-        localeKey = "AURA_CONCENTRATION",
-        icon = "Interface\\Icons\\Spell_Holy_MindSooth",
-        ranks = { 19746 },
     },
     SHADOW_RES = {
         key = "SHADOW_RES",
@@ -197,18 +188,6 @@ Data.AURAS = {
         icon = "Interface\\Icons\\Spell_Fire_SealOfFire",
         ranks = { 19900, 19899, 19891 },
     },
-    SANCTITY = {
-        key = "SANCTITY",
-        localeKey = "AURA_SANCTITY",
-        icon = "Interface\\Icons\\Spell_Holy_MindVision",
-        ranks = { 20218 },
-    },
-    CRUSADER = {
-        key = "CRUSADER",
-        localeKey = "AURA_CRUSADER",
-        icon = "Interface\\Icons\\Spell_Holy_CrusaderAura",
-        ranks = { 32223 },
-    },
 }
 
 Data.DEFAULT_AURA_PRIORITIES = {
@@ -217,18 +196,14 @@ Data.DEFAULT_AURA_PRIORITIES = {
     "SHADOW_RES",
     "FROST_RES",
     "FIRE_RES",
-    "CONCENTRATION",
 }
 
 Data.AURA_PRIORITY_CHOICES = {
     "DEVOTION",
     "RETRIBUTION",
-    "CONCENTRATION",
     "SHADOW_RES",
     "FROST_RES",
     "FIRE_RES",
-    "SANCTITY",
-    "CRUSADER",
     "NONE",
 }
 
